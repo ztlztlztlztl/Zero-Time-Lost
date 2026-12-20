@@ -31,8 +31,9 @@ class ManagerWindow : public QWidget {
     QString action;
     bool working = false, releaseReady = false;
     QLineEdit *host, *password, *keyFile, *passphrase, *imagePrefix, *release, *url, *sha;
+    QLineEdit *domain = nullptr, *certPem = nullptr, *certKey = nullptr;
     QSpinBox *port;
-    QComboBox *mode, *backups;
+    QComboBox *mode, *backups, *tlsMode = nullptr;
     QCheckBox *trust;
     QLabel *summary, *releaseInfo;
     QPlainTextEdit *log;

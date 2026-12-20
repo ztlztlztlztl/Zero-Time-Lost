@@ -1,0 +1,24 @@
+.unread-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--primary);
+  display: inline-block;
+  margin-right: 6px;
+}
+.mail-body {
+  background: var(--input-bg);
+  border-radius: 8px;
+  padding: 12px;
+  margin: 12px 0;
+  max-height: 46vh;
+  overflow: auto;
+  font-size: 16px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.archive-label {
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 4px;
+}

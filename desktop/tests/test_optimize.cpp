@@ -309,6 +309,10 @@ class OptimizeTests : public QObject {
         NoteDepartment notes(&vault);
         TaskRepository tasks(isolated.filePath("tasks.db"));DDLDepartment ddl(&tasks);
         auto mail=MailManager::getInstance();
+        MailAccount performanceAccount;performanceAccount.name="performance";
+        performanceAccount.address="performance@test";performanceAccount.code="fixture";
+        performanceAccount.server="imap.example.test";performanceAccount.port="993";
+        MailAccountManager::getInstance()->setMailAccount(performanceAccount);
         QVERIFY(mail->saveBatch("performance@test",{{"messages",messages},{"validity","70"},{"cursor",10000}}));
         CloudSync sync(&tasks,&ddl,&notes);
         QElapsedTimer timer;timer.start();const auto first=sync.snapshot();const auto cold=timer.elapsed();

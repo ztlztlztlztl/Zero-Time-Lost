@@ -7,11 +7,15 @@
 #include <QCheckBox>
 #include <QPushButton>
 #include <QLineEdit>
+#include <QLabel>
+#include <QMessageBox>
+#include <QFrame>
 #include "cloudsync.h"
 #include "cloudconnection.h"
 #include "configmanager.h"
 #include "mailaccountmanager.h"
 #include "mailmanager.h"
+#include "mailgetservice.h"
 #include "paths.h"
 #include "ddldepartment.h"
 #include "notedepartment.h"
@@ -27,6 +31,53 @@ class CloudTests:public QObject {
     void prepare(){QFile::remove(Paths::data("cloud/state.json"));QSettings().setValue("cloud/enabled",true);}
     static QJsonObject remote(QJsonObject payload,int rev=1,bool deleted=false){return {{"kind","calendar"},{"id",payload["id"]},{"payload",deleted?QJsonObject():payload},{"rev",rev},{"deleted",deleted}};}
 private slots:
+    void aiConnectionTestRecoversAndIgnoresRetiredResponses(){
+        QSettings settings;
+        const auto oldHost=settings.value("cloud/host"),oldEnabled=settings.value("cloud/enabled");
+        const auto restore=qScopeGuard([&]{settings.setValue("cloud/host",oldHost);settings.setValue("cloud/enabled",oldEnabled);CloudConnection::instance()->notifySettingsChanged();});
+        settings.setValue("cloud/enabled",true);settings.setValue("cloud/host","invalid host/path");
+        CloudSettings widget;
+        auto button=widget.findChild<QPushButton*>("cloudTestAiConnection");
+        auto feedback=widget.findChild<QLabel*>("cloudTestAiStatus");
+        QVERIFY(button);QVERIFY(feedback);
+        button->click();QTRY_VERIFY(button->isEnabled());QVERIFY(!feedback->text().isEmpty());
+        button->click();CloudConnection::instance()->notifySettingsChanged();
+        QCoreApplication::processEvents();QVERIFY(button->isEnabled());QVERIFY(feedback->text().isEmpty());
+        auto closing=new CloudSettings;
+        closing->findChild<QPushButton*>("cloudTestAiConnection")->click();delete closing;
+        QCoreApplication::processEvents();
+    }
+    void cloudConfigMustLoadBeforeSave_data(){
+        QTest::addColumn<QString>("config");
+        for(const auto &name:{"Mp","Ai","Site","Wecom"})QTest::newRow(name)<<QString(name);
+    }
+    void cloudConfigMustLoadBeforeSave(){
+        QFETCH(QString,config);
+        CloudSettings widget;
+        auto save=widget.findChild<QPushButton*>("cloudSave"+config+"Config");
+        auto load=widget.findChild<QPushButton*>("cloudLoad"+config+"Config");
+        QVERIFY(save);QVERIFY(load);
+        QVERIFY2(!save->isEnabled(),"Unloaded server configuration must not be overwritten by local defaults");
+        auto draft=widget.findChild<QLineEdit*>("cloudAiApiKey");
+        draft->setText("unsaved-test-key");
+        const auto before=QSettings().value("cloud/host");
+        QSettings().setValue("cloud/host","invalid host/path");
+        const auto restore=qScopeGuard([&]{QSettings().setValue("cloud/host",before);});
+        load->click();
+        QCoreApplication::processEvents();
+        QVERIFY(!save->isEnabled());
+        QCOMPARE(draft->text(),QString("unsaved-test-key"));
+    }
+    void cloudSettingsGroupFeaturesAndUseServerDefaults(){
+        CloudSettings widget;
+        for(const auto &name:{"Connection","MiniProgram","AI","Wecom","Site","Maintenance"})
+            QVERIFY2(widget.findChild<QWidget*>("cloudSection"+QString(name)),name);
+        for(const auto &name:{"cloudSiteTitle","cloudSiteIcp","cloudWecomCorpId","cloudWecomAgentId","cloudWecomToUser"}){
+            auto field=widget.findChild<QLineEdit*>(name);
+            QVERIFY(field);
+            QVERIFY2(field->text().isEmpty(),name);
+        }
+    }
     void disableCloudDoesNotRequireReadableCredentialsOrNetwork(){
         QSettings settings;
         QMap<QString,QVariant> previous;
@@ -232,8 +283,17 @@ private slots:
         prepare();QTemporaryDir dir;TaskRepository tasks(dir.filePath("tasks"));DDLDepartment ddl(&tasks);VaultRepository vault(dir.filePath("vault"));NoteDepartment notes(&vault);
         QVERIFY(notes.save({{"id","website"},{"kind",1},{"title","web"},{"targetType","website"},{"target","https://example.test"}}));
         QVERIFY(notes.save({{"id","file"},{"kind",1},{"title","local"},{"targetType","file"},{"target","D:/local.txt"}}));
-        CloudSync sync(&tasks,&ddl,&notes);auto data=sync.snapshot();QVERIFY(data.contains("note:website"));QVERIFY(!data.contains("note:file"));
-        QVERIFY(!notes.applyCloudEntry("file",{},true));
+        CloudSync sync(&tasks,&ddl,&notes);auto data=sync.snapshot();
+        QVERIFY(data.contains("note:website"));QVERIFY(data.contains("note:file"));
+        QVERIFY(data["note:file"].toObject()["payload"].toObject()["desktopOnly"].toBool());
+        QVERIFY(notes.applyCloudEntry("file",{},true));
+        QVERIFY(notes.entry("file").isEmpty());
+        QVERIFY(!notes.applyCloudEntry("file_bad",{{"id","file_bad"},{"kind",1},{"title","local"},{"targetType","file"},{"target","D:/local.txt"}},false));
+        QVERIFY(notes.create("secret-pass"));
+        QVERIFY(notes.save({{"id","sec1"},{"kind",0},{"title","sec"},{"body","top-secret"}}));
+        notes.lock();
+        QVERIFY(!notes.applyCloudEntry("sec1",{},true));
+        QVERIFY(notes.applyCloudEntry("file2",{{"id","file2"},{"kind",1},{"title","local2"},{"targetType","file"},{"target","D:/local2.txt"},{"desktopOnly",true}},false));
         QVERIFY(notes.applyCloudOrder(2,{"not-arrived-yet"}));QCOMPARE(notes.order(2),QStringList{"not-arrived-yet"});
     }
     void incrementalNoteSnapshotUpdatesWhitelistAndPublicOrder(){
@@ -242,10 +302,12 @@ private slots:
         QVERIFY(notes.reorder(1,{"switch"}));
         CloudSync sync(&tasks,&ddl,&notes);QVERIFY(sync.snapshot().contains("note:switch"));
         auto entry=notes.entry("switch");entry["targetType"]="file";entry["target"]="D:/personal.txt";QVERIFY(notes.save(entry));
-        auto data=sync.snapshot();QVERIFY(!data.contains("note:switch"));
-        QVERIFY(!data["order:1"].toObject()["payload"].toObject()["ids"].toArray().contains("switch"));
+        auto data=sync.snapshot();QVERIFY(data.contains("note:switch"));
+        QVERIFY(data["note:switch"].toObject()["payload"].toObject()["desktopOnly"].toBool());
+        QVERIFY(data["order:1"].toObject()["payload"].toObject()["ids"].toArray().contains("switch"));
         entry["targetType"]="website";entry["target"]="https://example.test/restored";QVERIFY(notes.save(entry));
         data=sync.snapshot();QVERIFY(data.contains("note:switch"));
+        QVERIFY(!data["note:switch"].toObject()["payload"].toObject().contains("desktopOnly"));
         QVERIFY(data["order:1"].toObject()["payload"].toObject()["ids"].toArray().contains("switch"));
         QVERIFY(notes.remove("switch"));data=sync.snapshot();QVERIFY(!data.contains("note:switch"));
         // Missing entries retain their reserved order, as when ordering arrives before content.
@@ -288,6 +350,100 @@ private slots:
         QJsonObject data{{"messages",QJsonArray{QJsonObject{{"id","42:9"},{"subject","subject"},{"from","sender"},{"date",1},{"isRead",false}}}},{"validity","42"},{"cursor",9}};
         QVERIFY(mail->saveBatch("test@example.test",data));auto list=mail->query("","test@example.test",2,10);QCOMPARE(list.size(),1);
         mail->deleteMail("test@example.test","42:9");QVERIFY(mail->saveBatch("test@example.test",data));QVERIFY(mail->isDeleted("test@example.test","42:9"));
+    }
+    void pairingCodeHttpsIntegration(){
+        const auto configPath=qEnvironmentVariable("ZTL_CLOUD_TEST_CONFIG");
+        if(configPath.isEmpty())QSKIP("Run scripts/test_cloud_integration.py for HTTPS integration");
+        QFile file(configPath);QVERIFY(file.open(QIODevice::ReadOnly));
+        const auto config=QJsonDocument::fromJson(file.readAll()).object();
+        QSettings settings;
+        settings.setValue("cloud/host","127.0.0.1");settings.setValue("cloud/port",config["port"].toInt());
+        settings.setValue("cloud/token",CryptoTool::protect(config["token"].toString()));
+        settings.setValue("cloud/ca",config["ca"].toString());settings.setValue("cloud/enabled",true);
+        CloudConnection::instance()->notifySettingsChanged();
+        CloudSettings widget;
+        auto card=widget.findChild<QFrame*>("cloudPairCodeCard");
+        auto code=widget.findChild<QLabel*>("cloudPairCodeDisplay");
+        auto remaining=widget.findChild<QLabel*>("cloudPairCodeRemaining");
+        auto timer=widget.findChild<QTimer*>("cloudPairCodeTimer");
+        auto generate=widget.findChild<QPushButton*>("cloudGeneratePairCode");
+        QVERIFY(card);QVERIFY(code);QVERIFY(remaining);QVERIFY(timer);QVERIFY(generate);
+        QVERIFY(card->isHidden());QVERIFY(code->text().isEmpty());
+        generate->click();QVERIFY(!generate->isEnabled());
+        QTRY_VERIFY_WITH_TIMEOUT(!card->isHidden(),10000);
+        QVERIFY(QRegularExpression("^[0-9]{6}$").match(code->text()).hasMatch());
+        QVERIFY(timer->isActive());QVERIFY(remaining->text().contains("剩余"));
+        QVERIFY(card->property("expiresAt").toLongLong()>QDateTime::currentSecsSinceEpoch());
+        generate->click();QTRY_VERIFY_WITH_TIMEOUT(generate->isEnabled(),10000);
+        QVERIFY(!card->isHidden());QVERIFY(timer->isActive());
+        QCOMPARE(widget.findChildren<QTimer*>("cloudPairCodeTimer").size(),1);
+        card->setProperty("expiresAt",QDateTime::currentSecsSinceEpoch()+2);
+        QTRY_VERIFY_WITH_TIMEOUT(card->isHidden(),4000);
+        QVERIFY(code->text().isEmpty());QVERIFY(!timer->isActive());
+        generate->click();QTRY_VERIFY_WITH_TIMEOUT(!card->isHidden(),10000);
+        CloudConnection::instance()->notifySettingsChanged();
+        QVERIFY(card->isHidden());QVERIFY(code->text().isEmpty());QVERIFY(!timer->isActive());
+        generate->click();CloudConnection::instance()->notifySettingsChanged();
+        QTest::qWait(100);QVERIFY(card->isHidden());
+        auto closing=new CloudSettings;
+        closing->findChild<QPushButton*>("cloudGeneratePairCode")->click();delete closing;
+        QTest::qWait(100);
+    }
+    void settingsConfigHttpsIntegration(){
+        const auto configPath=qEnvironmentVariable("ZTL_CLOUD_TEST_CONFIG");
+        if(configPath.isEmpty())QSKIP("Run scripts/test_cloud_integration.py for HTTPS integration");
+        QFile file(configPath);QVERIFY(file.open(QIODevice::ReadOnly));
+        const auto config=QJsonDocument::fromJson(file.readAll()).object();
+        QSettings settings;
+        settings.setValue("cloud/host","127.0.0.1");settings.setValue("cloud/port",config["port"].toInt());
+        settings.setValue("cloud/token",CryptoTool::protect(config["token"].toString()));
+        settings.setValue("cloud/ca",config["ca"].toString());settings.setValue("cloud/enabled",true);
+        CloudConnection::instance()->notifySettingsChanged();
+        CloudSettings widget;
+        for(const auto &name:{"Mp","Ai","Site","Wecom"}){
+            auto load=widget.findChild<QPushButton*>("cloudLoad"+QString(name)+"Config");
+            auto save=widget.findChild<QPushButton*>("cloudSave"+QString(name)+"Config");
+            QVERIFY(load);QVERIFY(save);QVERIFY(!save->isEnabled());
+            load->click();QTRY_VERIFY_WITH_TIMEOUT(save->isEnabled(),10000);
+            save->click();QTRY_VERIFY_WITH_TIMEOUT(save->isEnabled(),10000);
+        }
+        const QList<QPair<QString,QString>> credentials{
+            {"Mp","cloudWxAppSecret"},{"Ai","cloudAiApiKey"},{"Wecom","cloudWecomSecret"},
+            {"Wecom","cloudWecomToken"},{"Wecom","cloudWecomAesKey"}};
+        for(const auto &[group,name]:credentials){
+            auto field=widget.findChild<QLineEdit*>(name);
+            auto state=widget.findChild<QLabel*>(name+"Status");
+            auto clear=widget.findChild<QCheckBox*>(name+"Clear");
+            auto load=widget.findChild<QPushButton*>("cloudLoad"+group+"Config");
+            auto save=widget.findChild<QPushButton*>("cloudSave"+group+"Config");
+            QVERIFY(field);QVERIFY(state);QVERIFY(clear);
+            field->setText("synthetic-test-9876");save->click();QTRY_VERIFY_WITH_TIMEOUT(save->isEnabled(),10000);
+            QVERIFY(field->text().isEmpty());QVERIFY(state->text().contains("9876"));
+            QVERIFY(state->text().contains("已配置"));QVERIFY(!state->text().contains("未知"));
+            save->click();QTRY_VERIFY_WITH_TIMEOUT(save->isEnabled(),10000);
+            load->click();QTRY_VERIFY_WITH_TIMEOUT(save->isEnabled(),10000);
+            QVERIFY(state->text().contains("9876"));
+            clear->setChecked(true);
+            QTimer::singleShot(0,[] {auto dialog=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());if(dialog)dialog->button(QMessageBox::No)->click();});
+            save->click();QVERIFY(clear->isChecked());QVERIFY(state->text().contains("9876"));
+            QTimer::singleShot(0,[] {auto dialog=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());if(dialog)dialog->button(QMessageBox::Yes)->click();});
+            save->click();QTRY_VERIFY_WITH_TIMEOUT(save->isEnabled(),10000);
+            QVERIFY(!clear->isChecked());QVERIFY(state->text().contains("已清除"));
+            load->click();QTRY_VERIFY_WITH_TIMEOUT(save->isEnabled(),10000);
+            QVERIFY(state->text().contains("已清除"));
+        }
+        auto load=widget.findChild<QPushButton*>("cloudLoadAiConfig");
+        auto save=widget.findChild<QPushButton*>("cloudSaveAiConfig");
+        auto key=widget.findChild<QLineEdit*>("cloudAiApiKey");
+        key->setText("preserve-on-failure");settings.setValue("cloud/port",1);
+        load->click();QTRY_VERIFY_WITH_TIMEOUT(load->isEnabled(),10000);
+        QVERIFY(!save->isEnabled());QCOMPARE(key->text(),QString("preserve-on-failure"));
+        settings.setValue("cloud/port",config["port"].toInt());
+        load->click();CloudConnection::instance()->notifySettingsChanged();
+        QTest::qWait(100);QVERIFY(!save->isEnabled());
+        auto closing=new CloudSettings;
+        closing->findChild<QPushButton*>("cloudLoadAiConfig")->click();delete closing;
+        QTest::qWait(100);
     }
     void httpsIntegration(){
         const auto configPath=qEnvironmentVariable("ZTL_CLOUD_TEST_CONFIG");if(configPath.isEmpty())QSKIP("Run scripts/test_cloud_integration.py for HTTPS integration");
@@ -347,9 +503,121 @@ private slots:
             settings.setValue("cloud/port",1);sync.sync();QTRY_VERIFY_WITH_TIMEOUT(!sync.busy,30000);QVERIFY(sync.state["pending"].toObject().contains("calendar:offline-live"));
         }
         settings.setValue("cloud/port",config["port"].toInt());
+        {
+            MailGetService mail;
+            QSignalSpy imported(&mail,&MailGetService::pollingOver);
+            mail.mailPolling(false);
+            QTRY_COMPARE_WITH_TIMEOUT(imported.size(),1,30000);
+            const auto archive=MailManager::getInstance()->query({},"old@example.test",0,10);
+            QCOMPARE(archive.size(),1);QCOMPARE(archive.first().subject,QString("V2 archived message"));
+            QVERIFY(MailManager::getInstance()->isReadOnly("old@example.test",archive.first().uid));
+        }
         {CloudSync sync(&tasks,&ddl,&notes);sync.sync();QTRY_VERIFY_WITH_TIMEOUT(!sync.busy,30000);QVERIFY(sync.state["pending"].toObject().isEmpty());QVERIFY(sync.state["conflicts"].toObject().isEmpty());QVERIFY(tasks.find("live").isEmpty());}
+        {
+            CloudSync sync(&tasks,&ddl,&notes);
+            QVERIFY(notes.create("cloud-vault-pass-1"));
+            QVERIFY(notes.save({{"id","v3-sec-1"},{"kind",0},{"title","GitHub Token"},{"body","ghp_live_secret_123"}}));
+            QVERIFY(notes.save({{"id","v3-bm-1"},{"kind",1},{"title","Plan Doc"},{"targetType","file"},{"target","D:/work/plan.md"}}));
+            sync.sync();QTRY_VERIFY_WITH_TIMEOUT(!sync.busy,30000);
+        }
+        {
+            QFile::remove(Paths::data("cloud/state.json"));
+            VaultRepository freshVault(dir.filePath("fresh_pc_vault"));NoteDepartment freshNotes(&freshVault);
+            TaskRepository freshTasks(dir.filePath("fresh_pc_tasks"));DDLDepartment freshDdl(&freshTasks);
+            CloudSync freshSync(&freshTasks,&freshDdl,&freshNotes);
+            freshSync.sync();QTRY_VERIFY_WITH_TIMEOUT(!freshSync.busy,30000);
+            QVERIFY(freshNotes.entry("v3-bm-1")["desktopOnly"].toBool());
+            QCOMPARE(freshNotes.entry("v3-bm-1")["target"].toString(),QString("D:/work/plan.md"));
+            QVERIFY(!freshNotes.unlock("wrong-pass"));
+            QVERIFY2(freshNotes.unlock("cloud-vault-pass-1"),qPrintable(freshNotes.error()));
+            QCOMPARE(freshNotes.entry("v3-sec-1")["body"].toString(),QString("ghp_live_secret_123"));
+            QVERIFY(freshVault.exists());
+            QVERIFY(freshNotes.changePassword("cloud-vault-pass-2"));
+            freshSync.sync();QTRY_VERIFY_WITH_TIMEOUT(!freshSync.busy,30000);
+            const auto vaultRes=call("/v1/vault");
+            QVERIFY(vaultRes["meta"].toObject()["rev"].toInt()>=2);
+        }
+        {
+            QEventLoop loop;QJsonObject pairRes;QString pairErr;
+            CloudConnection::instance()->requestMethod("POST","/v1/devices/pair-code",{},[&](const QJsonObject &r,const QString &e){pairRes=r;pairErr=e;loop.quit();});
+            QTimer::singleShot(10000,&loop,&QEventLoop::quit);loop.exec();
+            QVERIFY2(pairErr.isEmpty(),qPrintable(pairErr));
+            QCOMPARE(pairRes["code"].toString().size(),6);
+            const auto devRes=call("/v1/devices");
+            QVERIFY(devRes["devices"].isArray());
+        }
         CloudSettings widget;widget.setStyleSheet(UiStyle::sheet);widget.resize(800,760);widget.show();QTest::qWait(80);
         auto screenshot=qEnvironmentVariable("ZTL_CLOUD_QA_IMAGE");if(!screenshot.isEmpty())QVERIFY(widget.grab().save(screenshot));
+    }
+    void mailConsistencyIntegration(){
+        const auto configPath=qEnvironmentVariable("ZTL_CLOUD_TEST_CONFIG");
+        if(configPath.isEmpty())QSKIP("Run scripts/test_cloud_integration.py for HTTPS integration");
+        QFile file(configPath);QVERIFY(file.open(QIODevice::ReadOnly));const auto config=QJsonDocument::fromJson(file.readAll()).object();
+        QSettings settings;settings.setValue("cloud/host","127.0.0.1");settings.setValue("cloud/port",config["port"].toInt());
+        settings.setValue("cloud/token",CryptoTool::protect(config["token"].toString()));settings.setValue("cloud/ca",config["ca"].toString());
+        settings.setValue("cloud/enabled",true);
+        auto call=[&](const QByteArray &method,const QString &path,const QJsonObject &body=QJsonObject()){
+            QEventLoop loop;QJsonObject result;QString failure;
+            CloudConnection::instance()->requestMethod(method,path,body,[&](const QJsonObject &r,const QString &error){result=r;failure=error;loop.quit();});
+            QTimer::singleShot(20000,&loop,&QEventLoop::quit);loop.exec();
+            if(!failure.isEmpty())QTest::qFail(qPrintable(failure),__FILE__,__LINE__);return result;
+        };
+        QList<MailAccount> accounts;
+        for(const auto &address:{"qa-a@example.test","qa-b@example.test"}){
+            MailAccount a;a.name=address;a.address=address;a.server="imap.example.test";a.port="993";a.code="fixture";accounts.append(a);
+        }
+        QVERIFY(MailAccountManager::getInstance()->replaceAll(accounts));
+        QTemporaryDir dir;TaskRepository tasks(dir.filePath("tasks"));DDLDepartment ddl(&tasks);
+        VaultRepository vault(dir.filePath("vault"));NoteDepartment notes(&vault);
+        CloudSync sync(&tasks,&ddl,&notes);sync.sync();QTRY_VERIFY_WITH_TIMEOUT(!sync.busy,30000);
+        QVERIFY(sync.state["pending"].toObject().isEmpty());
+        MailGetService mail;QSignalSpy imported(&mail,&MailGetService::pollingOver);
+        mail.mailPolling(false);QTRY_COMPARE_WITH_TIMEOUT(imported.size(),1,30000);
+        auto repo=MailManager::getInstance();
+        auto listing=call("GET","/v1/mail/messages?limit=100");
+        QCOMPARE(listing["total"].toInt(),51);QCOMPARE(listing["unreadCount"].toInt(),51);
+        const auto allLocal=repo->query({},QString(),0,100);
+        QCOMPARE(allLocal.size(),51);
+        const auto allRemote=listing["messages"].toArray();
+        for(int i=0;i<allLocal.size();++i){
+            const auto remote=allRemote[i].toObject();
+            QCOMPARE(allLocal[i].ownerEmail,remote["account"].toString());
+            QCOMPARE(allLocal[i].uid,remote["legacy"].toBool()?"legacy:"+remote["id"].toString():remote["id"].toString());
+            QCOMPARE(allLocal[i].starred,remote["starred"].toBool());
+        }
+        for(const auto &account:accounts){
+            const auto local=repo->query({},account.address,0,100);QCOMPARE(local.size(),25);
+            QJsonArray remote;for(const auto &v:listing["messages"].toArray())if(v.toObject()["account"]==account.address)remote.append(v);
+            QCOMPARE(remote.size(),local.size());
+            for(int i=0;i<local.size();++i){QCOMPARE(local[i].uid,remote[i].toObject()["id"].toString());QCOMPARE(local[i].isRead,remote[i].toObject()["read"].toBool());}
+        }
+        const auto address=accounts.first().address;const QString uid="qa-validity:25";
+        QVERIFY(repo->checkMail(address,uid));sync.sync();QTRY_VERIFY_WITH_TIMEOUT(!sync.busy,30000);
+        auto remote=call("GET","/v1/mail/messages?account="+address+"&limit=100");
+        QVERIFY(remote["messages"].toArray().first().toObject()["read"].toBool());
+        QCOMPARE(call("GET","/v1/mail/messages?limit=100")["unreadCount"].toInt(),50);
+        QVERIFY(repo->setStar(address,uid,true));sync.sync();QTRY_VERIFY_WITH_TIMEOUT(!sync.busy,30000);
+        QVERIFY(call("GET","/v1/mail/messages?account="+address+"&limit=100")["messages"].toArray().first().toObject()["starred"].toBool());
+        QVERIFY(call("POST","/v1/mail/flags",{{"address",address},{"uid",uid},{"hidden",true}})["payload"].toObject()["hidden"].toBool());
+        sync.sync();QTRY_VERIFY_WITH_TIMEOUT(!sync.busy,30000);QVERIFY(repo->isDeleted(address,uid));
+        MailAccountManager::getInstance()->delMailAccount(address);sync.sync();QTRY_VERIFY_WITH_TIMEOUT(!sync.busy,30000);
+        QVERIFY(sync.state["pending"].toObject().isEmpty());
+        mail.mailPolling(false);QTRY_COMPARE_WITH_TIMEOUT(imported.size(),2,30000);
+        auto archived=repo->query({},address,0,100);QCOMPARE(archived.size(),24);
+        for(const auto &item:archived){QVERIFY(item.legacy);QVERIFY(repo->isReadOnly(address,item.uid));}
+        QVERIFY(repo->isDeleted(address,"legacy:"+uid));
+        {
+            CloudSync restarted(&tasks,&ddl,&notes);restarted.debounce.stop();restarted.periodic.stop();
+            restarted.capture();
+            QVERIFY(restarted.state["pending"].toObject().isEmpty());
+        }
+        MailAccountManager::getInstance()->setMailAccount(accounts.first());
+        sync.sync();QTRY_VERIFY_WITH_TIMEOUT(!sync.busy,30000);
+        mail.mailPolling(false);QTRY_COMPARE_WITH_TIMEOUT(imported.size(),3,30000);
+        const auto restored=repo->query({},address,0,100);QCOMPARE(restored.size(),24);
+        for(const auto &item:restored)QVERIFY(!item.legacy);
+        QVERIFY(repo->isDeleted(address,uid));
+        QVERIFY(sync.state["pending"].toObject().isEmpty());
     }
     void deployedServerHealth(){
         const auto configPath=qEnvironmentVariable("ZTL_DEPLOYED_CLOUD_CONFIG");if(configPath.isEmpty())QSKIP("Deployed host connection file not provided");

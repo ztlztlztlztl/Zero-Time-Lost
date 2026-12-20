@@ -2,8 +2,11 @@
 #include "mailmanager.h"
 #include "configmanager.h"
 #include "cloudconnection.h"
+#include "cloudprofile.h"
 #include <QPointer>
 #include <QJsonArray>
+#include <QSettings>
+#include <QUrl>
 namespace {
 QJsonObject accountJson(const MailAccount &a){return {{"address",a.address},{"code",a.code},{"server",a.server},{"port",a.port}};}
 }
@@ -18,13 +21,29 @@ void MailGetService::run(const QJsonObject &request,std::function<void(const QJs
     },true);
 }
 void MailGetService::mailPolling(bool force){
-    if(busy)return;drainBatches=0;forceCloudPoll=force;historyMode=false;accounts=MailAccountManager::getInstance()->getMailAccounts();index=0;found=false;errors.clear();busy=true;emit status("正在同步邮件…");nextAccount();
+    if(busy)return;drainBatches=0;forceCloudPoll=force;historyMode=false;serverMailImportStarted=false;serverMailImportError.clear();accounts=MailAccountManager::getInstance()->getMailAccounts();index=0;found=false;errors.clear();busy=true;emit status("正在同步邮件…");nextAccount();
 }
 void MailGetService::mailHistory(){
-    if(busy)return;historyMode=true;accounts=MailAccountManager::getInstance()->getMailAccounts();index=0;found=false;errors.clear();busy=true;emit status("正在拉取更早邮件…");nextAccount();
+    if(busy)return;historyMode=true;serverMailImportStarted=false;serverMailImportError.clear();accounts=MailAccountManager::getInstance()->getMailAccounts();index=0;found=false;errors.clear();busy=true;emit status("正在拉取更早邮件…");nextAccount();
 }
 void MailGetService::nextAccount(){
-    if(index>=accounts.size()){busy=false;emit status(errors.isEmpty()?"同步完成 "+QDateTime::currentDateTime().toString("HH:mm:ss"):errors.join("；"));emit pollingOver(found&&!historyMode);return;}
+    if(index>=accounts.size()){
+        if(CloudConnection::enabled()&&!serverMailImportStarted){
+            serverMailImportStarted=true;serverMailAccounts.clear();
+            for(const auto &account:MailAccountManager::getInstance()->getMailAccounts())
+                if(!account.address.isEmpty())serverMailAccounts.append(account.address);
+            serverMailAccounts.sort();
+            QString urlError;
+            const auto server=CloudProfile::current().url(&urlError).toString(QUrl::FullyEncoded).toCaseFolded();
+            if(!urlError.isEmpty()||server.isEmpty()){
+                errors<<"云端邮件目录同步失败：无法确定服务器身份";busy=false;
+                emit status(errors.join("；"));emit pollingOver(found&&!historyMode);return;
+            }
+            const auto snapshot=MailManager::getInstance()->cloudSnapshot(server,serverMailAccounts);
+            importCloudMail(snapshot,-1,{},server);return;
+        }
+        busy=false;emit status(errors.isEmpty()?"同步完成 "+QDateTime::currentDateTime().toString("HH:mm:ss"):errors.join("；"));emit pollingOver(found&&!historyMode);return;
+    }
     const auto account=accounts[index++];if(index>1&&accounts[index-2].address!=account.address)drainBatches=0;auto state=MailManager::getInstance()->syncState(account.address);
     QJsonObject req{{"command","sync"},{"account",accountJson(account)},{"limit",qBound(10,ConfigManager::getInstance()->getMailBasical().initialNumber,100)},
         {"cursor",state["cursor"].toInteger(0)},{"validity",state["validity"].toString()},{"retryUids",state["retryUids"].toArray()},{"force",forceCloudPoll&&drainBatches==0}};
@@ -36,10 +55,41 @@ void MailGetService::nextAccount(){
             const auto data=result["data"].toObject();
             if(!data["warning"].toString().isEmpty())errors<<account.name+"："+data["warning"].toString();
             if(!MailManager::getInstance()->saveBatch(account.address,data,!historyBatch))errors<<account.name+"：本地保存失败";
-            else {found|=!data["messages"].toArray().isEmpty();if(data["remaining"].toInt()>0&&!historyBatch){if(++drainBatches<4){--index;}else errors<<account.name+"：本轮已保存多批邮件，仍有积压，下次继续收取";}}
+            else {
+                for(const auto &mv:data["messages"].toArray()){
+                    if(!MailManager::getInstance()->isMutedSender(mv.toObject()["sender"].toString())){found=true;break;}
+                }
+                if(data["remaining"].toInt()>0&&!historyBatch){if(++drainBatches<4){--index;}else errors<<account.name+"：本轮已保存多批邮件，仍有积压，下次继续收取";}
+            }
         }
         if(error.isEmpty()){markPendingSeen(account);return;}
         nextAccount();
+    });
+}
+void MailGetService::importCloudMail(qint64 after,qint64 snapshot,const QString &before,const QString &server){
+    QString path=QString("/v1/mail/messages?limit=500&includeDeleted=true&after=%1").arg(after);
+    if(snapshot>=0)path+=QString("&snapshot=%1").arg(snapshot);
+    if(!before.isEmpty())path+="&before="+before;
+    QPointer<MailGetService> guard(this);const auto current=generation;
+    CloudConnection::instance()->requestMethod("GET",path,{},[guard,after,snapshot,before,server,current](const QJsonObject &result,const QString &error){
+        if(!guard||guard->generation!=current)return;
+        if(!error.isEmpty()){guard->serverMailImportError=error;guard->errors<<"云端邮件目录同步失败："+error;guard->nextAccount();return;}
+        const auto pageSnapshot=result["snapshot"].toInteger(-1);
+        if(pageSnapshot<0||!result["messages"].isArray()||!MailManager::getInstance()->importServerMessages(result["messages"].toArray())){
+            const auto detail=pageSnapshot<0?QStringLiteral("服务器邮件快照无效"):QStringLiteral("本地保存失败：")+MailManager::getInstance()->error();
+            guard->serverMailImportError=detail;guard->errors<<"云端邮件目录同步失败："+detail;guard->nextAccount();return;
+        }
+        const auto stableSnapshot=snapshot>=0?snapshot:pageSnapshot;
+        if(result["more"].toBool()){
+            const auto next=result["nextCursor"].toString();
+            if(next.isEmpty()){guard->errors<<"云端邮件目录同步失败：服务器未返回下一页游标";guard->nextAccount();return;}
+            guard->importCloudMail(after,stableSnapshot,next,server);return;
+        }
+        if(!MailManager::getInstance()->saveCloudSnapshot(server,guard->serverMailAccounts,stableSnapshot)){
+            guard->serverMailImportError="无法保存邮件同步水位";
+            guard->errors<<"云端邮件目录同步失败："+guard->serverMailImportError;
+        }
+        guard->nextAccount();
     });
 }
 void MailGetService::mailBody(const MailAccount &a,const QString &id){

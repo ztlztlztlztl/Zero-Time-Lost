@@ -81,8 +81,9 @@ NoteWidget::NoteWidget(NoteDepartment *department,QWidget *parent):QWidget(paren
     dropMarker=new QFrame(canvas);dropMarker->setStyleSheet(UiPalette::style("background:#3caa70;"));dropMarker->hide();
     qApp->installEventFilter(this);refresh();
 }
-bool NoteWidget::ensureUnlocked() {
-    if(dept->unlocked()) return true;
+bool NoteWidget::ensureUnlocked(bool singleItem) {
+    if(singleItem&&dept->hasSecretSession())return dept->unlockSecretSession({});
+    if(!singleItem&&dept->unlocked()) return true;
     bool ok=false;QString password=passwordInput(this,dept->exists()?"解锁私人信息":"首次创建加密密库",
         dept->exists()?"请输入主密码":"设置至少10字符的主密码；遗忘无法找回",&ok);
     if(!ok){password.fill(QChar(0));return false;}
@@ -91,7 +92,7 @@ bool NoteWidget::ensureUnlocked() {
         auto confirm=passwordInput(this,"确认主密码","再次输入",&ok);const bool matches=confirm==password;confirm.fill(QChar(0));
         if(!ok||!matches) {password.fill(QChar(0));QMessageBox::warning(this,"未创建","两次密码不一致");return false;}
         result=dept->create(password);
-    } else result=dept->unlock(password);
+    } else result=singleItem?dept->unlockSecretSession(password):dept->unlock(password);
     password.fill(QChar(0));
     if(!result) QMessageBox::warning(this,"无法解锁",dept->error());return result;
 }
@@ -184,7 +185,7 @@ void NoteWidget::relayout(){
         bottom=qMax(bottom,card->geometry().bottom()+1);++cursor;
     }
     const bool filtered=filter.active();
-    empty->setText(filtered?"没有匹配的条目，试试其他关键词或标签。":activeTab==0?"记下第一个值得留住的片段。":activeTab==1?"把常用网站、文件和文件夹收在这里。":dept->creationReady()?"秘密正文加密保存，每次查看时验证主密码。":"还没有秘密，请先到设置 → Note 初始化秘密加密。");
+    empty->setText(filtered?"没有匹配的条目，试试其他关键词或标签。":activeTab==0?"记下第一个值得留住的片段。":activeTab==1?"把常用网站、文件和文件夹收在这里。":dept->creationReady()?"秘密正文逐条解密，本次会话内切换无需重复验证。":"还没有秘密，请先到设置 → Note 初始化秘密加密。");
     emptyAction->setText(filtered?"清除筛选":activeTab==0?"新增纸条":activeTab==1?"新增书签":"新增秘密");
     emptyAction->setVisible(filtered||activeTab!=2||dept->creationReady());
     emptyGroup->setVisible(count==0);emptyGroup->setGeometry(0,24,width,qMax(150,emptyGroup->sizeHint().height()));canvas->setMinimumHeight(qMax(bottom+16,220));
@@ -261,8 +262,9 @@ void NoteWidget::edit(QJsonObject e){
     }else DraftStore::clear(draftKey);
 }
 void NoteWidget::secretEditor(QJsonObject e){
-    dept->lock();if(!ensureUnlocked())return;
+    if(!ensureUnlocked(true))return;
     if(e.value("legacy").toBool()){dept->lock();refresh();return;}
+    if(!dept->openSecret(e.value("id").toString())){QMessageBox::warning(this,"无法查看秘密",dept->error());return;}
     e=dept->entry(e.value("id").toString());if(e.isEmpty()){dept->lock();return;}
     DraftDialog dialog(this);dialog.setObjectName("noteSecretEditor");dialog.setWindowTitle("秘密");dialog.setStyleSheet(UiPalette::style(NoteStyle::sheet));
     auto layout=new QVBoxLayout(&dialog);layout->setContentsMargins(22,18,22,20);layout->setSpacing(18);addDialogHeader(layout,&dialog);NoteFields fields(e);addDialogFields(layout,&fields);
@@ -293,16 +295,19 @@ void NoteWidget::secretEditor(QJsonObject e){
         forcedClose=true;
     });
     connect(dept,&NoteDepartment::locked,&dialog,&QDialog::reject);
-    NoteStyle::placeDialog(dialog,this,QSize(560,520),false);PopupPolicy::exec(dialog);disconnect(dept,nullptr,&dialog,nullptr);disconnect(&fields,nullptr,&dialog,nullptr);fields.body->clear();fields.title->clear();e={};dept->lock(false);
+    NoteStyle::placeDialog(dialog,this,QSize(560,520),false);PopupPolicy::exec(dialog);disconnect(dept,nullptr,&dialog,nullptr);disconnect(&fields,nullptr,&dialog,nullptr);fields.body->clear();fields.title->clear();e={};dept->closeSecret();
 }
 void NoteWidget::manage(const QString &action){
     const auto name=action=="密码设置"?(dept->exists()?QString("修改密码"):QString("初始化")):action;
     if(name=="初始化"){
-        dept->lock();if(!ensureUnlocked())return;dept->lock();QMessageBox::information(this,"秘密加密已就绪","此后新增秘密无需密码；每次打开已有秘密仍需验证主密码。");return;
+        dept->lock();if(!ensureUnlocked())return;dept->lock();QMessageBox::information(this,"秘密加密已就绪","此后新增秘密无需密码；验证后逐条查看，离页或进入后台后重新验证。");return;
     }
     if(name=="备份"){
         auto path=QFileDialog::getSaveFileName(this,"导出秘密备份",Paths::data("backups/secrets.ztlvault"),"ZTL 密库 (*.ztlvault)");
-        if(!path.isEmpty()&&!dept->backup(path))QMessageBox::warning(this,"备份失败",dept->error());return;
+        if(!path.isEmpty()&&!dept->cloudVaultState()["meta"].toObject().isEmpty()){
+            dept->lock();if(!ensureUnlocked())return;
+        }
+        if(!path.isEmpty()&&!dept->backup(path))QMessageBox::warning(this,"备份失败",dept->error());dept->lock();return;
     }
     if(name=="恢复备份"){
         const auto path=QFileDialog::getOpenFileName(this,"选择秘密备份",Paths::data("backups"),"ZTL 密库 (*.ztlvault);;全部 (*)");if(path.isEmpty())return;

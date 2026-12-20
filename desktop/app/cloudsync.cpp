@@ -71,6 +71,10 @@ CloudSync::CloudSync(TaskRepository *tasks, DDLDepartment *ddl, NoteDepartment *
         markDirty("note");
         markDirty("order");
     });
+    connect(notes, &NoteDepartment::cloudVaultChanged, this, [this] {
+        if (CloudConnection::enabled())
+            debounce.start();
+    });
     auto config = ConfigManager::getInstance();
     connect(config, &ConfigManager::deadlineChanged, this, changed);
     connect(config, &ConfigManager::noteTagsChanged, this, changed);
@@ -79,21 +83,60 @@ CloudSync::CloudSync(TaskRepository *tasks, DDLDepartment *ddl, NoteDepartment *
     connect(MailAccountManager::getInstance(), &MailAccountManager::mailAccountChanged, this, changed);
     connect(MailManager::getInstance(), &MailManager::flagsChanged, this,
             [this](const QString &address, const QString &uid) {
-                const auto id =
-                    QString::fromLatin1(QCryptographicHash::hash(address.toUtf8() + '\0' + uid.toUtf8(),
-                                                                 QCryptographicHash::Sha256)
-                                            .toHex());
+                const auto id = QString::fromLatin1(
+                    QCryptographicHash::hash(address.toUtf8() + '\0' + uid.toUtf8(),
+                                             QCryptographicHash::Sha256).toHex());
+                if (MailAccountManager::getInstance()->getMailAcc(address).address.isEmpty()) {
+                    dirtyMail.remove(id);
+                    return;
+                }
                 dirtyMail[id] = {address, uid};
                 markDirty("mailflag", id);
             });
     auto connection = CloudConnection::instance();
+    notes->setCipherFetcher([guard = QPointer<CloudSync>(this)](const QString &id, QJsonObject *item, QString *error) {
+        if (!guard || !CloudConnection::enabled()) {
+            *error = "请连接云端后查看秘密";
+            return false;
+        }
+        QEventLoop loop;
+        QTimer timeout;
+        timeout.setSingleShot(true);
+        bool finished = false;
+        QJsonObject result;
+        QString failure;
+        QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
+        QObject::connect(guard->notes, &NoteDepartment::locked, &loop, &QEventLoop::quit);
+        QObject::connect(guard, &QObject::destroyed, &loop, &QEventLoop::quit);
+        CloudConnection::instance()->requestMethod(
+            "GET", "/v1/vault/items/" + QString::fromLatin1(QUrl::toPercentEncoding(id)), {},
+            [alive = QPointer<QEventLoop>(&loop), &finished, &result, &failure](const QJsonObject &r, const QString &e) {
+                if (!alive)
+                    return;
+                finished = true;
+                result = r["item"].toObject();
+                failure = e;
+                alive->quit();
+            });
+        timeout.start(20000);
+        loop.exec();
+        if (!finished || !failure.isEmpty() || result.isEmpty()) {
+            *error = failure.isEmpty() ? "秘密读取已取消或超时，请重试" : failure;
+            return false;
+        }
+        *item = result;
+        return true;
+    });
     connect(connection, &CloudConnection::syncRequested, this, &CloudSync::sync);
     connect(connection, &CloudConnection::conflictsRequested, this, &CloudSync::showConflicts);
     connect(connection, &CloudConnection::reconnectRequested, this, [this] {
         if (prepareReconnect())
             debounce.start();
     });
-    connect(connection, &CloudConnection::settingsChanged, this, [this] { debounce.start(); });
+    connect(connection, &CloudConnection::settingsChanged, this, [this] {
+        this->notes->lock();
+        debounce.start();
+    });
     connect(this, &CloudSync::status, connection, &CloudConnection::status);
     connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState s) {
         if (s == Qt::ApplicationActive)
@@ -206,6 +249,19 @@ QJsonObject CloudSync::snapshot() const {
         const auto id = QString::fromLatin1(QCryptographicHash::hash(identity, QCryptographicHash::Sha256).toHex());
         missingFlags.remove("mailflag:" + id);
         add(record("mailflag", id, flags));
+    }
+    // Removing an account archives its mail and preserves its existing remote flags.
+    if (invalidKinds.contains("mailflag")) {
+        const auto shadow = state["shadow"].toObject();
+        for (auto it = shadow.begin(); it != shadow.end(); ++it) {
+            const auto remote = it.value().toObject();
+            const auto payload = remote["payload"].toObject();
+            if (remote["kind"] == "mailflag" && !remote["deleted"].toBool() &&
+                MailAccountManager::getInstance()->getMailAcc(payload["address"].toString()).address.isEmpty()) {
+                missingFlags.remove(it.key());
+                add(record("mailflag", remote["id"].toString(), payload));
+            }
+        }
     }
     if (invalidKinds.contains("mailflag"))
         for (const auto &key : missingFlags)
@@ -777,14 +833,202 @@ void CloudSync::pull() {
             if (r["more"].toBool())
                 pull();
             else
-                finish();
+                syncVault();
+        });
+}
+void CloudSync::syncVault() {
+    CloudConnection::instance()->requestMethod(
+        "GET", "/v1/vault/catalog", {}, [this, guard = QPointer<CloudSync>(this)](const QJsonObject &r, const QString &error) {
+            if (!guard)
+                return;
+            if (!error.isEmpty()) {
+                finish(error);
+                return;
+            }
+            if (!notes->applyRemoteVault(r)) {
+                finish(notes->error().isEmpty() ? "秘密目录保存失败" : notes->error());
+                return;
+            }
+            pushVault();
+        });
+}
+void CloudSync::pushVault() {
+    const auto vaultState = notes->cloudVaultState();
+    const auto meta = vaultState.value("meta").toObject();
+    const auto items = vaultState.value("items").toObject();
+    if (!vaultState["conflicts"].toObject().isEmpty()) {
+        finish("秘密同步冲突，请在设置中选择保留版本");
+        return;
+    }
+    for (auto it = items.begin(); it != items.end(); ++it) {
+        const auto item = it.value().toObject();
+        if (!item.value("dirty").toBool() || !item.value("deleted").toBool())
+            continue;
+        const auto id = it.key();
+        const int rev = item.value("rev").toInt(0);
+        if (rev == 0) {
+            notes->markCloudVaultItemSynced(id, 0, true);
+            pushVault();
+            return;
+        }
+        CloudConnection::instance()->requestMethod(
+            "DELETE", "/v1/vault/items/" + id + "?base=" + QString::number(rev), {},
+            [this, id, item, guard = QPointer<CloudSync>(this)](const QJsonObject &r, const QString &error) {
+                if (!guard)
+                    return;
+                if (!error.isEmpty()) {
+                    finish(error);
+                    return;
+                }
+                if (!r["ok"].toBool()) {
+                    finish("秘密删除版本冲突，本地更改已保留，请核对云端版本后重试");
+                    return;
+                }
+                notes->markCloudVaultItemSynced(id, 0, true, item);
+                pushVault();
+            });
+        return;
+    }
+    if (meta.value("dirty").toBool()) {
+        QJsonObject cleanMeta{
+            {"kdf", meta["kdf"]}, {"salt", meta["salt"]}, {"verifier", meta["verifier"]}};
+        QJsonObject body{{"meta", cleanMeta},
+                         {"base", meta.value("rev").toInt(0)},
+                         {"op", QUuid::createUuid().toString(QUuid::WithoutBraces)}};
+        if (meta.value("rekey").toBool()) {
+            QJsonArray rekeyed;
+            for (auto it = items.begin(); it != items.end(); ++it) {
+                const auto item = it.value().toObject();
+                if (item.value("deleted").toBool() || item.value("rev").toInt(0) <= 0)
+                    continue;
+                rekeyed.append(QJsonObject{{"id", item["id"]}, {"title", item["title"]}, {"cipher", item["cipher"]}});
+            }
+            body["items"] = rekeyed;
+        }
+        CloudConnection::instance()->requestMethod(
+            "PUT", "/v1/vault/meta", body,
+            [this, vaultState, guard = QPointer<CloudSync>(this)](const QJsonObject &r, const QString &error) {
+                if (!guard)
+                    return;
+                if (!error.isEmpty()) {
+                    finish(error);
+                    return;
+                }
+                if (!r["ok"].toBool()) {
+                    finish("秘密主密码版本冲突，本地密库已保留，请核对云端版本后重试");
+                    return;
+                }
+                notes->markCloudVaultMetaSynced(r["meta"].toObject()["rev"].toInt(), vaultState);
+                pushVault();
+            });
+        return;
+    }
+    for (auto it = items.begin(); it != items.end(); ++it) {
+        const auto item = it.value().toObject();
+        if (!item.value("dirty").toBool() || item.value("deleted").toBool())
+            continue;
+        const auto id = it.key();
+        const int rev = item.value("rev").toInt(0);
+        QJsonObject cleanItem{{"id", item["id"]}, {"title", item["title"]}, {"cipher", item["cipher"]}};
+        QJsonObject body{{"item", cleanItem}, {"base", rev}, {"op", QUuid::createUuid().toString(QUuid::WithoutBraces)}};
+        const QString method = rev == 0 ? "POST" : "PUT";
+        const QString endpoint = rev == 0 ? "/v1/vault/items" : "/v1/vault/items/" + id;
+        CloudConnection::instance()->requestMethod(
+            method, endpoint, body,
+            [this, id, item, guard = QPointer<CloudSync>(this)](const QJsonObject &r, const QString &error) {
+                if (!guard)
+                    return;
+                if (!error.isEmpty()) {
+                    finish(error);
+                    return;
+                }
+                if (!r["ok"].toBool()) {
+                    finish("秘密版本冲突，本地更改已保留，请核对云端版本后重试");
+                    return;
+                }
+                notes->markCloudVaultItemSynced(id, r["item"].toObject()["rev"].toInt(), false, item);
+                pushVault();
+            });
+        return;
+    }
+    finish();
+}
+void CloudSync::migrateV2ToCloud(const QString &masterPassword,
+                                 std::function<void(bool, const QString &)> callback) {
+    QJsonObject bundle;
+    if (notes->exists()) {
+        QJsonObject vaultMeta;
+        QJsonArray vaultItems;
+        if (!notes->exportVaultForMigration(masterPassword, &vaultMeta, &vaultItems)) {
+            callback(false, notes->error().isEmpty() ? "主密码错误，无法导出密库" : notes->error());
+            return;
+        }
+        bundle["vaultMeta"] = vaultMeta;
+        bundle["vaultItems"] = vaultItems;
+    }
+    QJsonArray desktopBookmarks, ordinaryNotes, calendarItems, mailFlags;
+    invalidKinds = {"calendar", "note", "order", "mailflag", "settings"};
+    snapshotCache = {};
+    const auto local = snapshot();
+    for (auto it = local.begin(); it != local.end(); ++it) {
+        const auto rec = it.value().toObject();
+        const auto kind = rec["kind"].toString();
+        const auto payload = rec["payload"].toObject();
+        if (kind == "calendar")
+            calendarItems.append(payload);
+        else if (kind == "note") {
+            if (payload["desktopOnly"].toBool())
+                desktopBookmarks.append(payload);
+            else
+                ordinaryNotes.append(payload);
+        } else if (kind == "mailflag")
+            mailFlags.append(payload);
+        else if (kind == "settings" && rec["id"] == "shared")
+            bundle["sharedSettings"] = payload;
+    }
+    bundle["desktopBookmarks"] = desktopBookmarks;
+    bundle["notes"] = ordinaryNotes;
+    bundle["calendarItems"] = calendarItems;
+    bundle["mailFlags"] = mailFlags;
+    bundle["orders"] = QJsonObject{{"1", QJsonArray::fromStringList(notes->order(1))},
+                                   {"2", QJsonArray::fromStringList(notes->order(2))}};
+    CloudConnection::instance()->requestMethod(
+        "POST", "/v1/migration/import", bundle,
+        [this, guard = QPointer<CloudSync>(this), callback](const QJsonObject &r, const QString &error) {
+            if (!guard)
+                return;
+            if (!error.isEmpty()) {
+                callback(false, error);
+                return;
+            }
+            const auto imp = r["imported"].toObject();
+            const auto msg = QString("迁移完成：秘密 %1 条，本地书签 %2 条，日程 %3 条，纸条/网站 %4 条")
+                                 .arg(imp["vaultItems"].toInt())
+                                 .arg(imp["desktopBookmarks"].toInt())
+                                 .arg(imp["calendarItems"].toInt())
+                                 .arg(imp["notes"].toInt());
+            notes->clearCloudVaultDirty();
+            debounce.start();
+            callback(true, msg);
         });
 }
 void CloudSync::finish(const QString &error) {
     busy = false;
     if (!error.isEmpty()) {
-        emit status(error);
+        emit status("云端同步失败：" + error);
         return;
+    }
+    if (CloudConnection::enabled()) {
+        CloudConnection::instance()->requestMethod(
+            "GET", "/v1/mail/mutes", {},
+            [](const QJsonObject &r, const QString &err) {
+                if (!err.isEmpty())
+                    return;
+                QStringList patterns;
+                for (const auto &v : r["mutes"].toArray())
+                    patterns.append(v.toObject()["pattern"].toString());
+                MailManager::getInstance()->setMutedPatterns(patterns);
+            });
     }
     const int count = state["conflicts"].toObject().size();
     emit status(count ? QString("有 %1 项同步冲突，请在设置中处理").arg(count)
@@ -833,9 +1077,32 @@ void CloudSync::showConflicts() {
         return;
     }
     QScopedValueRollback<bool> resolvingGuard(resolving, true);
+    const auto vaultConflicts = notes->cloudVaultState()["conflicts"].toObject();
+    for (const auto &id : vaultConflicts.keys()) {
+        QMessageBox dialog(QMessageBox::Question, "秘密同步冲突",
+            id == "$meta" ? "云端主密码版本已改变。采用云端前会自动保存本地加密密库和同步状态。"
+                          : "本机和云端均有修改。请选择保留版本，双方密文将自动保存到本地冲突备份。",
+            QMessageBox::NoButton, QApplication::activeWindow());
+        QAbstractButton *localButton = nullptr;
+        if (id != "$meta")
+            localButton = dialog.addButton("保留本机", QMessageBox::AcceptRole);
+        auto remoteButton = dialog.addButton("使用云端", QMessageBox::DestructiveRole);
+        dialog.addButton("稍后处理", QMessageBox::RejectRole);
+        dialog.exec();
+        if ((!localButton || dialog.clickedButton() != localButton) && dialog.clickedButton() != remoteButton)
+            return;
+        QString archive;
+        if (!notes->resolveVaultConflict(id, localButton && dialog.clickedButton() == localButton, &archive)) {
+            emit status(notes->error());
+            return;
+        }
+        QMessageBox::information(QApplication::activeWindow(), "已保存冲突备份", archive);
+    }
     auto conflicts = state["conflicts"].toObject();
     if (conflicts.isEmpty()) {
-        emit status("没有待处理的同步冲突");
+        if (!vaultConflicts.isEmpty())
+            debounce.start();
+        emit status(vaultConflicts.isEmpty() ? "没有待处理的同步冲突" : "秘密冲突已处理，等待同步");
         return;
     }
     for (const auto &key : conflicts.keys()) {

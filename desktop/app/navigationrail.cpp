@@ -18,7 +18,8 @@ void drawNavIcon(QPainter &p, int index, const QRectF &bounds) {
     case 1: p.drawRoundedRect(QRectF(2,5,20,15),3,3);p.drawPolyline(QPolygonF{QPointF(3,7),QPointF(12,13),QPointF(21,7)});break;
     case 2: p.drawRoundedRect(QRectF(3,5,18,17),3,3);p.drawLine(3,10,21,10);p.drawLine(8,2,8,7);p.drawLine(16,2,16,7);p.drawLine(8,15,11,15);p.drawLine(14,15,17,15);break;
     case 3: {QPainterPath page;page.moveTo(5,3);page.lineTo(15,3);page.lineTo(20,8);page.lineTo(20,21);page.lineTo(5,21);page.closeSubpath();p.drawPath(page);p.drawLine(9,12,16,12);p.drawLine(9,16,14,16);break;}
-    case 4: p.drawEllipse(QRectF(5,5,14,14));p.drawEllipse(QRectF(9,9,6,6));for(int i=0;i<8;++i){p.save();p.translate(12,12);p.rotate(i*45);p.drawLine(0,-10,0,-8);p.restore();}break;
+    case 4: p.drawRoundedRect(QRectF(3,4,18,13),3,3);p.drawLine(8,17,6,21);p.drawLine(6,21,12,17);p.drawLine(7,9,17,9);p.drawLine(7,13,13,13);break;
+    case 5: p.drawEllipse(QRectF(5,5,14,14));p.drawEllipse(QRectF(9,9,6,6));for(int i=0;i<8;++i){p.save();p.translate(12,12);p.rotate(i*45);p.drawLine(0,-10,0,-8);p.restore();}break;
     default: p.drawRoundedRect(QRectF(5,10,14,11),2,2);p.drawArc(QRectF(8,2,8,14),0,180*16);break;
     }
     p.restore();
@@ -35,7 +36,7 @@ class NavButton : public QAbstractButton {
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);p.setRenderHint(QPainter::Antialiasing);
         if(underMouse()&&!active){p.setPen(Qt::NoPen);p.setBrush(UiPalette::Surface);p.drawRoundedRect(rect().adjusted(0,1,0,-1),7,7);}
-        auto ink=UiPalette::pageAccent(index==5?3:index);ink.setAlpha(active||underMouse()?255:190);
+        auto ink=UiPalette::pageAccent(index);ink.setAlpha(active||underMouse()?255:190);
         p.setPen(QPen(ink,1.5,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
         drawNavIcon(p,index,QRectF(compact?(width()-22)/2:14,13,22,22));
         p.setPen(active||underMouse()?UiPalette::Text:UiPalette::Muted);
@@ -45,33 +46,81 @@ class NavButton : public QAbstractButton {
     void enterEvent(QEnterEvent *event) override {QAbstractButton::enterEvent(event);update();}
     void leaveEvent(QEvent *event) override {QAbstractButton::leaveEvent(event);update();}
 };
+class RailToggleButton : public QAbstractButton {
+  public:
+    bool compact = false;
+    explicit RailToggleButton(QWidget *parent) : QAbstractButton(parent) {
+        setObjectName("navToggle");
+        setCursor(Qt::PointingHandCursor);
+        setFocusPolicy(Qt::StrongFocus);
+        setFixedSize(30, 30);
+        setToolTip("收起侧边栏");
+        setAccessibleName("切换侧边栏");
+    }
+  protected:
+    void paintEvent(QPaintEvent *) override {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        if (underMouse()) {
+            p.setPen(Qt::NoPen);
+            p.setBrush(UiPalette::Surface);
+            p.drawRoundedRect(rect(), 6, 6);
+        }
+        p.setPen(QPen(underMouse() || hasFocus() ? UiPalette::Text : UiPalette::Muted, 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        const qreal cy = height() / 2.0, cx = width() / 2.0;
+        const qreal dir = compact ? 1.0 : -1.0;
+        for (qreal offset : {-3.5, 2.0}) {
+            const qreal x = cx + offset;
+            p.drawLine(QPointF(x - dir * 3.0, cy - 4.0), QPointF(x + dir * 1.5, cy));
+            p.drawLine(QPointF(x + dir * 1.5, cy), QPointF(x - dir * 3.0, cy + 4.0));
+        }
+        if (hasFocus()) {
+            p.setPen(QPen(UiPalette::Home, 1));
+            p.setBrush(Qt::NoBrush);
+            p.drawRoundedRect(rect().adjusted(1, 1, -2, -2), 5, 5);
+        }
+    }
+    void enterEvent(QEnterEvent *event) override { QAbstractButton::enterEvent(event); update(); }
+    void leaveEvent(QEvent *event) override { QAbstractButton::leaveEvent(event); update(); }
+};
 }
 NavigationRail::NavigationRail(QWidget *parent):QWidget(parent) {
     setObjectName("navigationRail");setFixedWidth(168);setAttribute(Qt::WA_StyledBackground,false);
     brand=new QLabel("Z.T.L",this);brand->setObjectName("navigationBrand");
     brand->setStyleSheet("background:transparent;color:#E7E8EB;font:22px 'Bahnschrift';");
-    const QStringList names{"Home","Mail","Calendar","Note","设置"};
-    const QStringList shortcuts{"Alt+H","Alt+M","Alt+C","Alt+N","Alt+S"};
+    toggleButton=new RailToggleButton(this);
+    connect(toggleButton,&QAbstractButton::clicked,this,[this]{setCompact(!compact);emit compactToggled(compact);});
+    const QStringList names{"Home","Mail","Calendar","Note","Chat","设置"};
+    const QStringList shortcuts{"Alt+H","Alt+M","Alt+C","Alt+N","Alt+A","Alt+S"};
     for(int i=0;i<names.size();++i){
         auto button=new NavButton(i,names[i],this);button->setObjectName("nav"+QString::number(i));
         button->setToolTip(names[i]+"  "+shortcuts[i]);buttons.append(button);
         connect(button,&QAbstractButton::clicked,this,[this,i]{emit pageRequested(i);});
     }
-    lockButton=new NavButton(5,"锁定秘密",this);lockButton->setObjectName("navLock");lockButton->setToolTip("锁定秘密  Alt+L");
-    connect(lockButton,&QAbstractButton::clicked,this,&NavigationRail::lockRequested);
     cloud=new QLabel(this);cloud->setObjectName("navigationCloudStatus");cloud->setTextFormat(Qt::PlainText);
     cloud->setStyleSheet("background:transparent;color:#A0A4AD;font-size:12px;");
     motion.setDuration(180);motion.setEasingCurve(QEasingCurve::OutCubic);
     connect(&motion,&QVariantAnimation::valueChanged,this,[this](const QVariant &v){selectionY=v.toReal();update();});
-    connect(CloudConnection::instance(),&CloudConnection::settingsChanged,this,[this]{setCloudStatus();});
+    connect(CloudConnection::instance(),&CloudConnection::settingsChanged,this,[this]{
+        cloudState=CloudState::Waiting;
+        cloudMessage.clear();
+        setCloudStatus();
+    });
     connect(CloudConnection::instance(),&CloudConnection::status,this,&NavigationRail::setCloudStatus);
     qApp->installEventFilter(this);setCloudStatus();arrange();setCurrent(0);
 }
 void NavigationRail::arrange() {
-    brand->setGeometry(compact?8:26,28,compact?56:120,34);
-    for(int i=0;i<buttons.size();++i)buttons[i]->setGeometry(10,i==4?qMax(340,height()-170):108+i*58,width()-20,48);
-    lockButton->setGeometry(10,qMax(392,height()-112),width()-20,42);
-    cloud->setGeometry(compact?10:25,qMax(440,height()-52),width()-(compact?20:40),26);
+    if (compact) {
+        brand->setAlignment(Qt::AlignCenter);
+        brand->setGeometry(8, 18, 56, 24);
+        toggleButton->setGeometry(21, 50, 30, 30);
+    } else {
+        brand->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+        brand->setGeometry(24, 26, 94, 32);
+        toggleButton->setGeometry(126, 27, 30, 30);
+    }
+    for(int i=0;i<buttons.size();++i)buttons[i]->setGeometry(10,i==5?qMax(406,height()-114):108+i*58,width()-20,48);
+    cloud->setGeometry(compact?8:24,qMax(464,height()-52),width()-(compact?16:38),26);
     settle();
 }
 void NavigationRail::settle(){motion.stop();if(buttons.isEmpty())return;selectionY=buttons[current]->y();update();}
@@ -87,20 +136,43 @@ void NavigationRail::setCompact(bool value) {
     if(compact==value)return;
     compact=value;setFixedWidth(compact?72:168);
     for(auto item:buttons)static_cast<NavButton*>(item)->compact=compact;
-    static_cast<NavButton*>(lockButton)->compact=compact;
-    brand->setText(compact?"Z.T.L":"Z.T.L");brand->setStyleSheet(QString("background:transparent;color:#E7E8EB;font:%1px 'Bahnschrift';").arg(compact?16:22));
-    arrange();setCloudStatus(cloudMessage);
+    auto *toggle=static_cast<RailToggleButton*>(toggleButton);
+    toggle->compact=compact;
+    toggle->setToolTip(compact?"展开侧边栏":"收起侧边栏");
+    toggle->update();
+    brand->setText("Z.T.L");brand->setStyleSheet(QString("background:transparent;color:#E7E8EB;font:%1px 'Bahnschrift';").arg(compact?16:22));
+    arrange();setCloudStatus();
 }
 void NavigationRail::setCloudStatus(const QString &message) {
-    cloudMessage=message;
-    QString text=CloudConnection::enabled()?"云端启用":"云端停用";
-    if(CloudConnection::enabled()&&!message.isEmpty()){
-        if(message.contains("正在"))text="正在同步";
-        else if(message.contains("冲突"))text="待处理冲突";
-        else if(message.contains("失败")||message.contains("暂停")||message.contains("异常"))text="需要检查";
-        else if(message.contains("同步完成"))text="同步完成";
+    if(!CloudConnection::enabled()){
+        cloudState=CloudState::Disabled;
+        cloudMessage.clear();
+    }else{
+        if(cloudState==CloudState::Disabled)cloudState=CloudState::Waiting;
+        if(message.startsWith("云端同步完成")||message.startsWith("同步正常")){
+            cloudState=CloudState::Healthy;
+            cloudMessage=message;
+        }else if(message.startsWith("有 ")&&message.contains("项同步冲突")){
+            cloudState=CloudState::Conflict;
+            cloudMessage=message;
+        }else if(message.contains("失败")||message.contains("暂停")||message.contains("异常")||
+                 message.contains("错误")||message.contains("无法")){
+            cloudState=CloudState::Error;
+            cloudMessage=message;
+        }
     }
-    cloud->setText(compact?QString("云端"):text);cloud->setToolTip(message.isEmpty()?text:message);
+    QString text;
+    switch(cloudState){
+    case CloudState::Disabled:text="云端停用";break;
+    case CloudState::Waiting:text="等待同步";break;
+    case CloudState::Healthy:text="同步正常";break;
+    case CloudState::Conflict:text="待处理冲突";break;
+    case CloudState::Error:text="同步异常";break;
+    }
+    const auto color=cloudState==CloudState::Error||cloudState==CloudState::Conflict?UiPalette::Danger:UiPalette::Muted;
+    cloud->setStyleSheet(QString("background:transparent;color:%1;font-size:12px;").arg(color.name()));
+    cloud->setText(compact?QString("云端"):text);
+    cloud->setToolTip(cloudMessage.isEmpty()?text:cloudMessage);
 }
 void NavigationRail::paintEvent(QPaintEvent *) {
     QPainter p(this);p.setRenderHint(QPainter::Antialiasing);

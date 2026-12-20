@@ -91,7 +91,7 @@ private slots:
         QTest::mouseClick(c,Qt::LeftButton);QTest::qWait(QApplication::doubleClickInterval()+80);QVERIFY(!c->expanded());QVERIFY(!c->property("selected").toBool());
         QTest::mouseClick(c,Qt::LeftButton);QVERIFY(c->property("selected").toBool());
         QTest::mouseClick(&page,Qt::LeftButton,Qt::NoModifier,QPoint(1,1));QVERIFY(!c->property("selected").toBool());
-        c->findChild<QPushButton*>("noteBookmarkEdit")->click();QVERIFY(c->expanded());QTest::mouseDClick(c,Qt::LeftButton);QCOMPARE(receiver.urls.size(),1);QVERIFY(!c->findChild<QPushButton*>("noteDiscard"));snapshot(page,"note-bookmark");QDesktopServices::unsetUrlHandler("https");
+        c->findChild<QPushButton*>("noteBookmarkEdit")->click();QVERIFY(c->expanded());QVERIFY(!c->findChild<QPushButton*>("noteBookmarkOpen"));QTest::mouseDClick(c,Qt::LeftButton);QCOMPARE(receiver.urls.size(),1);QVERIFY(!c->findChild<QPushButton*>("noteDiscard"));snapshot(page,"note-bookmark");QDesktopServices::unsetUrlHandler("https");
     }
     void createAndDismiss(){
         QTemporaryDir dir;VaultRepository vault(dir.filePath("vault"));NoteDepartment dept(&vault);NoteWidget page(&dept);page.resize(1000,760);page.show();QTest::qWait(20);
@@ -106,6 +106,53 @@ private slots:
             }
         });fill.start();add->click();fill.stop();QVERIFY(invalidRetained);QCOMPARE(dept.catalog().size(),1);auto c=card(page,dept.catalog().first().toObject()["id"].toString());QVERIFY(c);QVERIFY(!c->expanded());QCOMPARE(dept.entry(c->id())["body"].toString(),QString("创建时填写的内容"));snapshot(page,"note-created");QTest::mouseDClick(c,Qt::LeftButton);
         QTimer::singleShot(10,[]{if(auto confirm=qobject_cast<QMessageBox*>(activeTestDialog()))confirm->button(QMessageBox::Yes)->click();});c->findChild<QPushButton*>("noteDelete")->click();QVERIFY(dept.catalog().isEmpty());
+    }
+    void secretSessionKeepsOnlyCurrentBody(){
+        QTemporaryDir dir;
+        VaultRepository vault(dir.filePath("vault"));
+        NoteDepartment dept(&vault);
+        QVERIFY(dept.create("test-master-password"));
+        QVERIFY(dept.save({{"id","first"},{"kind",0},{"title","第一条"},{"body","first-private-body"}}));
+        QVERIFY(dept.save({{"id","second"},{"kind",0},{"title","第二条"},{"body","second-private-body"}}));
+        dept.lock();
+        NoteWidget page(&dept);
+        page.resize(950,740);
+        page.show();
+        page.findChild<QTabBar*>("noteTabs")->setCurrentIndex(2);
+        QTest::qWait(30);
+        int authentications=0,opened=0;
+        bool onlyCurrent=true;
+        QTimer responder;
+        responder.setInterval(20);
+        connect(&responder,&QTimer::timeout,this,[&]{
+            if(auto password=qobject_cast<QInputDialog*>(activeTestDialog())){
+                ++authentications;
+                password->setTextValue("test-master-password");
+                password->accept();
+                return;
+            }
+            auto editor=qobject_cast<QDialog*>(activeTestDialog());
+            if(!editor||editor->objectName()!="noteSecretEditor")return;
+            const QString selected=opened==0?"first":"second";
+            const QString other=opened==0?"second":"first";
+            onlyCurrent=onlyCurrent&&dept.entries().size()==1
+                &&dept.entries()[0].toObject()["id"]==selected&&!dept.entry(other).contains("body");
+            ++opened;
+            editor->reject();
+        });
+        QTimer::singleShot(20000,&page,[]{qFatal("Single-item secret test timed out");});
+        responder.start();
+        QTest::mouseDClick(card(page,"first"),Qt::LeftButton);
+        QVERIFY(!dept.unlocked());
+        QVERIFY(!dept.entry("first").contains("body"));
+        QTest::mouseDClick(card(page,"second"),Qt::LeftButton);
+        responder.stop();
+        QCOMPARE(opened,2);
+        QVERIFY(onlyCurrent);
+        QCOMPARE(authentications,1);
+        QVERIFY(!dept.entry("first").contains("body"));
+        QVERIFY(!dept.entry("second").contains("body"));
+        dept.lock();
     }
     void secretLockAndPermanentDeletion(){
         QTemporaryDir dir;const auto path=dir.filePath("vault");VaultRepository vault(path);NoteDepartment dept(&vault);QVERIFY(dept.create("test-master-password"));QVERIFY(dept.save({{"id","secret"},{"kind",0},{"title","秘密标题"},{"body","保密正文"}}));dept.lock();

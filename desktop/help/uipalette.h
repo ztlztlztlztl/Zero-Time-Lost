@@ -8,7 +8,7 @@
 namespace UiPalette {
 inline const QColor Base("#101216"), Surface("#191B20"), Raised("#22252B"), Line("#373B43");
 inline const QColor Text("#E7E8EB"), Muted("#A0A4AD"), Faint("#737984");
-inline const QColor Home("#58A9D6"), Mail("#F0B56D"), Calendar("#F08FA7"), Note("#A9C984"), Settings("#ADA0E8");
+inline const QColor Home("#58A9D6"), Mail("#F0B56D"), Calendar("#F08FA7"), Note("#A9C984"), Chat("#5EC4B6"), Settings("#ADA0E8");
 inline const QColor Accent = Home;
 inline QColor tint(const QColor &accent, qreal amount = .14) {
     return QColor(qRound(Base.red()*(1-amount)+accent.red()*amount),
@@ -17,8 +17,17 @@ inline QColor tint(const QColor &accent, qreal amount = .14) {
 }
 inline const QColor Selected = tint(Home), AccentFill = tint(Home,.24);
 inline const QColor Danger("#E7979E"), Warning("#F0B56D"), Success("#A9C984");
+inline const QColor CalendarDeadline = Calendar, CalendarInterval = Home, CalendarLabel = Settings;
+inline QColor calendarEvent(int style) {
+    switch (style) {
+    case 1: return Danger;
+    case 2: return CalendarInterval;
+    case 3: return Faint;
+    default: return CalendarDeadline;
+    }
+}
 inline QColor pageAccent(int index) {
-    switch(index){case 1:return Mail;case 2:return Calendar;case 3:return Note;case 4:return Settings;default:return Home;}
+    switch(index){case 1:return Mail;case 2:return Calendar;case 3:return Note;case 4:return Chat;case 5:return Settings;default:return Home;}
 }
 inline const QHash<QString, QColor> &swatches() {
     static const auto values = [] {

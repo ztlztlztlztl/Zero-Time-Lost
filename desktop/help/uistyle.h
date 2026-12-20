@@ -4,10 +4,10 @@ namespace UiStyle {
 inline const QString sheet = UiPalette::style(R"qss(
 QWidget { color:#E5EEF2; background:#0D1C27; font-family:"DengXian"; font-size:15px; }
 QLabel { background:transparent; }
-QDialog { background:#142936; border:1px solid #304B5B; }
+QDialog { background:#142936; border:1px solid #304B5B; border-radius:8px; }
 QLabel[role="title"] { font-size:28px; font-weight:600; color:#E5EEF2; padding:4px 0; }
 QLabel[role="muted"] { color:#9FB6C3; font-size:13px; }
-QPushButton { color:#E5EEF2; background:#142936; border:1px solid #304B5B; border-radius:5px; padding:7px 14px; min-height:20px; }
+QPushButton { color:#E5EEF2; background:#142936; border:1px solid #304B5B; border-radius:7px; padding:7px 14px; min-height:20px; }
 QPushButton:hover { background:#1B3645; border-color:#80BECE; }
 QPushButton:pressed { background:#244858; }
 QPushButton:focus { border-color:#80BECE; }
@@ -15,7 +15,7 @@ QPushButton[role="primary"] { background:#285366; color:#E5EEF2; border-color:#8
 QPushButton[role="danger"],QPushButton[danger="true"] { color:#DC8E99; }
 QPushButton:disabled { color:#718C9D; border-color:#233E4D; background:#142936; }
 QLineEdit,QTextEdit,QPlainTextEdit,QDateTimeEdit,QSpinBox,QComboBox {
- background:#142936; border:1px solid #304B5B; border-radius:5px; padding:7px; selection-background-color:#285366; selection-color:#E5EEF2;
+ background:#142936; border:1px solid #304B5B; border-radius:7px; padding:7px; selection-background-color:#285366; selection-color:#E5EEF2;
 }
 QLineEdit:focus,QTextEdit:focus,QPlainTextEdit:focus,QDateTimeEdit:focus,QSpinBox:focus,QComboBox:focus { border-color:#80BECE; }
 QAbstractSpinBox QLineEdit { border:0; padding:0; background:transparent; }

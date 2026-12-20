@@ -4,6 +4,8 @@
 #include "appcontext.h"
 #include "mailaccountmanager.h"
 #include "mailmanager.h"
+#include "paths.h"
+#include <QFile>
 
 class MailSyncTests: public QObject {
     Q_OBJECT
@@ -15,6 +17,100 @@ private slots:
         auto repo=MailManager::getInstance();QSignalSpy completed(&app.mail,&MailGetService::pollingOver);QSignalSpy status(&app.mail,&MailGetService::status);
         app.mail.mailPolling();QTRY_COMPARE_WITH_TIMEOUT(completed.size(),1,10000);QCOMPARE(repo->pendingSeen(account.address).size(),4);QCOMPARE(repo->unreadCount(),qint64(4));QVERIFY(status.last().first().toString().contains("下次同步重试"));
         app.mail.mailPolling();QTRY_COMPARE_WITH_TIMEOUT(completed.size(),2,10000);QVERIFY(repo->pendingSeen(account.address).isEmpty());QCOMPARE(repo->unreadCount(),qint64(4));app.shutdown();
+    }
+    void serverMailImportKeepsArchivedMessagesReadOnly(){
+        QTemporaryDir data;QVERIFY(data.isValid());qputenv("ZTL_DATA_DIR",data.path().toUtf8());
+        QCoreApplication::setOrganizationName("ZTL-Tests");QCoreApplication::setApplicationName("MailArchiveImport");
+        QSettings::setDefaultFormat(QSettings::IniFormat);QSettings::setPath(QSettings::IniFormat,QSettings::UserScope,data.path());
+        AppContext app;app.clock.stop();
+        MailAccount active;active.name="active";active.address="active@example.test";active.server="imap.example.test";active.port="993";active.code="fixture";
+        MailAccountManager::getInstance()->setMailAccount(active);
+        auto repo=MailManager::getInstance();
+        const QJsonArray messages{
+            QJsonObject{{"id","9:12"},{"uid","12"},{"account",active.address},{"from","sender@example.test"},
+                        {"subject","Current"},{"date",100},{"read",true},{"starred",true}},
+            QJsonObject{{"id","old-validity:3"},{"uid","legacy:old-validity:3"},{"account","old@example.test"},
+                        {"from","old@example.test"},{"subject","V2 archive"},{"date",90},{"legacy",true},
+                        {"readOnly",true},{"read",false},{"starred",false}},
+            QJsonObject{{"id","4:7"},{"uid","4:7"},{"account","remote-only@example.test"},
+                        {"from","remote@example.test"},{"subject","Server cache"},{"date",80},
+                        {"legacy",false},{"readOnly",false},{"read",false},{"starred",false}}
+        };
+        QVERIFY(repo->importServerMessages(messages));QVERIFY(repo->importServerMessages(messages));
+        QCOMPARE(repo->query({},QString(),0,20).size(),3);
+        const auto archived=repo->query({},"old@example.test",0,20);QCOMPARE(archived.size(),1);
+        QVERIFY(repo->isReadOnly("old@example.test",archived.first().uid));
+        QVERIFY(!repo->checkMail("old@example.test",archived.first().uid));
+        QVERIFY(!repo->setStar("old@example.test",archived.first().uid,true));
+        QVERIFY(!repo->deleteMail("old@example.test",archived.first().uid));
+        const auto serverOnly=repo->query({},"remote-only@example.test",0,20);QCOMPARE(serverOnly.size(),1);
+        QVERIFY(repo->isReadOnly("remote-only@example.test",serverOnly.first().uid));
+        QVERIFY(!repo->checkMail("remote-only@example.test",serverOnly.first().uid));
+        const auto current=repo->query({},active.address,0,20);QCOMPARE(current.size(),1);
+        QVERIFY(!repo->isReadOnly(active.address,current.first().uid));
+        QVERIFY(current.first().isRead);QVERIFY(current.first().starred);
+        QVERIFY(repo->applyCloudFlags({{"address",active.address},{"uid","9:12"},
+                                      {"read",true},{"starred",false},{"hidden",false}}));
+        const auto afterMiniFlag=repo->query({},active.address,0,20);
+        QCOMPARE(afterMiniFlag.first().subject,QString("Current"));
+        QCOMPARE(afterMiniFlag.first().timestamp,qint64(100));
+        QVERIFY(!afterMiniFlag.first().starred);
+        MailAccountManager::getInstance()->setMailAccount(MailAccount{});
+        const QJsonArray archivedCurrent{
+            QJsonObject{{"id","9:12"},{"uid","legacy:9:12"},{"account",active.address},
+                        {"from","sender@example.test"},{"subject","Current"},{"date",100},
+                        {"legacy",true},{"readOnly",true},{"read",true},{"starred",true}}
+        };
+        QVERIFY(repo->importServerMessages(archivedCurrent));
+        const auto removedAccount=repo->query({},active.address,0,20);
+        QCOMPARE(removedAccount.size(),1);
+        QVERIFY(removedAccount.first().legacy);
+        QVERIFY(repo->isReadOnly(active.address,removedAccount.first().uid));
+        app.shutdown();
+    }
+    void cloudMailWatermarkIsScopedToServerAccountsAndLocalStore(){
+        QTemporaryDir data;QVERIFY(data.isValid());qputenv("ZTL_DATA_DIR",data.path().toUtf8());
+        QCoreApplication::setOrganizationName("ZTL-Tests");QCoreApplication::setApplicationName("MailWatermarkScope");
+        QSettings::setDefaultFormat(QSettings::IniFormat);QSettings::setPath(QSettings::IniFormat,QSettings::UserScope,data.path());
+        AppContext app;app.clock.stop();auto repo=MailManager::getInstance();
+        const QStringList accounts{"a@example.test","b@example.test"};
+        QVERIFY(repo->saveCloudSnapshot("https://one.example.test:443",accounts,9));
+        QCOMPARE(repo->cloudSnapshot("https://one.example.test:443",accounts),qint64(9));
+        QCOMPARE(repo->cloudSnapshot("https://two.example.test:443",accounts),qint64(0));
+        QCOMPARE(repo->cloudSnapshot("https://one.example.test:443",{"a@example.test"}),qint64(0));
+        repo->clearUp();
+        QVERIFY(QFile::remove(Paths::data("database/mail.db")));
+        QVERIFY(repo->initialize());
+        QCOMPARE(repo->cloudSnapshot("https://one.example.test:443",accounts),qint64(0));
+        app.shutdown();
+    }
+    void cachedMailCanArchiveAndReactivateWithoutDuplicates() {
+        QTemporaryDir data;QVERIFY(data.isValid());qputenv("ZTL_DATA_DIR",data.path().toUtf8());
+        QCoreApplication::setOrganizationName("ZTL-Tests");QCoreApplication::setApplicationName("MailArchiveLifecycle");
+        QSettings::setDefaultFormat(QSettings::IniFormat);QSettings::setPath(QSettings::IniFormat,QSettings::UserScope,data.path());
+        AppContext app;app.clock.stop();
+        MailAccount account;account.name="lifecycle";account.address="lifecycle@example.test";
+        account.server="imap.example.test";account.port="993";account.code="fixture";
+        MailAccountManager::getInstance()->setMailAccount(account);
+        auto repo=MailManager::getInstance();
+        QJsonObject message{{"id","7:12"},{"account",account.address},{"from","sender@example.test"},
+                            {"subject","Lifecycle"},{"date",100},{"read",false}};
+        QVERIFY(repo->saveBatch(account.address,{{"messages",QJsonArray{message}}},false));
+        QVERIFY(repo->importServerMessages(QJsonArray{message}));
+        MailAccountManager::getInstance()->delMailAccount(account.address);
+        message["legacy"]=true;message["readOnly"]=true;
+        QVERIFY(repo->importServerMessages(QJsonArray{message}));
+        auto rows=repo->query({},account.address,0,10);
+        QCOMPARE(rows.size(),1);QCOMPARE(rows.first().uid,QString("legacy:7:12"));
+        QVERIFY(repo->applyCloudFlags({{"address",account.address},{"uid","7:12"},{"read",true},{"starred",true}}));
+        rows=repo->query({},account.address,0,10);QVERIFY(rows.first().isRead);QVERIFY(rows.first().starred);
+        MailAccountManager::getInstance()->setMailAccount(account);
+        message["legacy"]=false;message["readOnly"]=false;
+        QVERIFY(repo->importServerMessages(QJsonArray{message}));
+        rows=repo->query({},account.address,0,10);
+        QCOMPARE(rows.size(),1);QCOMPARE(rows.first().uid,QString("7:12"));
+        QVERIFY(rows.first().isRead);QVERIFY(rows.first().starred);QVERIFY(!repo->isReadOnly(account.address,rows.first().uid));
+        app.shutdown();
     }
     void firstSyncThroughProcessAndDatabase() {
         QTemporaryDir data;

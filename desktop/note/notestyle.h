@@ -23,7 +23,7 @@ QPushButton[noteAction="true"]:focus { border-color:#80BECE; outline:0; }
 QPushButton[noteAction="true"]:disabled { color:#555b64; }
 QPushButton[noteAction="true"][danger="true"] { color:#cfa895; }
 QPushButton#popupClose { padding:5px 8px; }
-QFrame#noteCard { background:#14171d; border:2px solid #292f35; border-left:2px solid #176a39; border-radius:5px; }
+QFrame#noteCard { background:#14171d; border:2px solid #292f35; border-left:2px solid #176a39; border-radius:8px; }
 QFrame#noteCard:hover,QFrame#noteCard[keyboardFocus="true"],QFrame#noteCard[selected="true"] { border:2px solid #176a39; }
 QFrame#noteCard[selected="true"] { background:#224a32; }
 QWidget#noteCardSummary,QWidget#noteFields,QWidget#noteCardEditor { background:transparent; }

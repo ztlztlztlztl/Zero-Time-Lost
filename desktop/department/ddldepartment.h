@@ -16,6 +16,8 @@ public:
     QList<QJsonObject> templates() const { return repo->all(); }
     QList<TaskOccurrence> occurrences(const QDate &from,const QDate &to) const;
     QList<TaskOccurrence> listOccurrences(const QDateTime &now,bool showCompleted) const;
+    QList<TaskOccurrence> overdueOccurrences(const QDateTime &now,int lookbackDays=365) const;
+    bool rescheduleOccurrence(const TaskOccurrence &item,const QDateTime &newStart,const QDateTime &newDue);
     TaskDaySummary daySummary(const QDate &today) const;
     QStringList labelsToday(const QDateTime &now) const;
     QStringList currentIntervals(const QDateTime &now) const;

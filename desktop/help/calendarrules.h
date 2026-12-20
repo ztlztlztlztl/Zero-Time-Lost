@@ -49,7 +49,7 @@ inline TaskOccurrence occurrence(const QJsonObject &task,const QString &key,QDat
     if(o.isInterval()){
         const auto zone=Recurrence::zone(t);const auto base=QDateTime::fromString(t["start"].toString(),Qt::ISODate).toTimeZone(zone);
         const auto end=Recurrence::start(t);const auto date=o.due.toTimeZone(zone).date();
-        o.start=v.contains("start")?QDateTime::fromString(v["start"].toString(),Qt::ISODate):QDateTime(date,base.time(),zone,QDateTime::TransitionResolution::PreferBefore);
+        o.start=v.contains("start")?QDateTime::fromString(v["start"].toString(),Qt::ISODate):QDateTime(date,base.time(),zone,QDateTime::TransitionResolution::RelativeToBefore);
         if(!v.contains("start")&&!v.contains("due")){
             const int duration=base.time().secsTo(end.time());
             // Resolve the pair together across a DST gap, preserving its wall-clock duration.

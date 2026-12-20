@@ -3,6 +3,7 @@
 #include <QObject>
 #include <QSet>
 #include <QTimer>
+#include <functional>
 class TaskRepository;
 class DDLDepartment;
 class NoteDepartment;
@@ -17,6 +18,7 @@ class CloudSync : public QObject {
     bool flush();
     bool recover();
     QJsonObject snapshot() const;
+    void migrateV2ToCloud(const QString &masterPassword, std::function<void(bool, const QString &)> callback);
   signals:
     void status(const QString &message);
     void synced();
@@ -31,6 +33,8 @@ class CloudSync : public QObject {
     bool resolveConflict(const QString &key, bool keepLocal);
     void next();
     void pull();
+    void syncVault();
+    void pushVault();
     void finish(const QString &error = {});
     bool resolving = false;
     TaskRepository *tasks;

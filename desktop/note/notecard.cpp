@@ -43,6 +43,37 @@ protected:
         painter.drawRoundedRect(QRectF(3,9,12,10),2,2);painter.drawArc(QRectF(5,2,8,13),0,180*16);painter.drawLine(QPointF(9,13),QPointF(9,16));
     }
 };
+class BookmarkIconButton:public QPushButton {
+public:
+    enum IconKind { Edit, Locate };
+    explicit BookmarkIconButton(IconKind kind,QWidget *parent=nullptr):QPushButton(parent),kind(kind){
+        setFixedSize(28,28);setCursor(Qt::PointingHandCursor);setFocusPolicy(Qt::StrongFocus);
+        setFlat(true);setStyleSheet("QPushButton { background:transparent; border:0; padding:0; }");
+    }
+protected:
+    void paintEvent(QPaintEvent *) override {
+        QPainter p(this);p.setRenderHint(QPainter::Antialiasing);
+        const bool hot=underMouse()||hasFocus();
+        if(hot){
+            p.setPen(Qt::NoPen);p.setBrush(QColor(100,233,162,36));
+            p.drawRoundedRect(rect().adjusted(1,1,-1,-1),6,6);
+        }
+        p.setPen(QPen(hot?UiPalette::color("#64e9a2"):UiPalette::color("#92a49b"),1.5,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+        p.setBrush(Qt::NoBrush);
+        if(kind==Edit){
+            QPolygonF body{QPointF(17.5,6.5),QPointF(21.5,10.5),QPointF(11.5,20.5),QPointF(7.0,21.0),QPointF(7.5,16.5)};
+            p.drawPolygon(body);
+            p.drawLine(QPointF(15.2,8.8),QPointF(19.2,12.8));
+        }else{
+            p.drawEllipse(QRectF(7,7,14,14));
+            p.drawLine(QPointF(14,4.5),QPointF(14,8.5));p.drawLine(QPointF(14,19.5),QPointF(14,23.5));
+            p.drawLine(QPointF(4.5,14),QPointF(8.5,14));p.drawLine(QPointF(19.5,14),QPointF(23.5,14));
+        }
+        if(hasFocus()){p.setPen(QPen(UiPalette::color("#64e9a2"),1));p.drawRoundedRect(rect().adjusted(1,1,-2,-2),6,6);}
+    }
+private:
+    IconKind kind;
+};
 }
 
 NoteFields::NoteFields(const QJsonObject &e,QWidget *parent):QWidget(parent),original(e){
@@ -117,22 +148,24 @@ NoteCard::NoteCard(const QJsonObject &e,NoteDepartment *department,QWidget *pare
     setObjectName("noteCard");setProperty("noteId",id());setProperty("selected",false);setFocusPolicy(Qt::StrongFocus);setAttribute(Qt::WA_StyledBackground,true);
     layout=new QVBoxLayout(this);layout->setContentsMargins(16,14,16,14);layout->setSpacing(0);
     small=new QWidget;small->setObjectName("noteCardSummary");auto content=new QVBoxLayout(small);content->setContentsMargins(0,0,0,0);content->setSpacing(7);
-    heading=new SummaryLabel(2,16,UiPalette::color("#d5dcda"));heading->setObjectName("noteCardTitle");content->addWidget(heading);
+    heading=new SummaryLabel(2,16,UiPalette::color("#d5dcda"));heading->setObjectName("noteCardTitle");
+    if(e["kind"].toInt()==1){
+        auto top=new QHBoxLayout;top->setContentsMargins(0,0,0,0);top->setSpacing(4);
+        top->addWidget(heading,1,Qt::AlignTop);
+        auto locate=new BookmarkIconButton(BookmarkIconButton::Locate),edit=new BookmarkIconButton(BookmarkIconButton::Edit);
+        locate->setObjectName("noteBookmarkLocate");edit->setObjectName("noteBookmarkEdit");
+        locate->setToolTip("在资源管理器中定位文件");locate->setAccessibleName("定位文件");
+        edit->setToolTip("编辑书签");edit->setAccessibleName("编辑书签");
+        top->addWidget(locate,0,Qt::AlignTop);top->addWidget(edit,0,Qt::AlignTop);
+        content->addLayout(top);
+        connect(locate,&QPushButton::clicked,this,[this]{emit locateRequested(this);});
+        connect(edit,&QPushButton::clicked,this,[this]{emit selected(this,false);emit expansionRequested(this);});
+    }else content->addWidget(heading);
     type=new SummaryLabel(1,12,UiPalette::color("#789183"));type->setObjectName("noteCardType");content->addWidget(type);
     preview=new SummaryLabel(e["kind"].toInt()==2?3:1,14,UiPalette::color("#929a9f"));preview->setObjectName("noteCardPreview");content->addWidget(preview);
     content->addStretch();
     meta=new SummaryLabel(1,12,UiPalette::color("#789183"));meta->setObjectName("noteCardTags");content->addWidget(meta);
     if(e["kind"].toInt()==0)content->addWidget(new LockMark,0,Qt::AlignRight);
-    if(e["kind"].toInt()==1){
-        auto actions=new QHBoxLayout;actions->setSpacing(4);
-        auto open=new NoteStyle::Button("打开",true),locate=new NoteStyle::Button("定位",true),edit=new NoteStyle::Button("编辑",true);
-        open->setObjectName("noteBookmarkOpen");locate->setObjectName("noteBookmarkLocate");edit->setObjectName("noteBookmarkEdit");
-        open->setToolTip("用所选浏览器或系统默认程序打开目标");locate->setToolTip("在资源管理器中定位文件");
-        for(auto button:{open,locate,edit})actions->addWidget(button);content->addLayout(actions);
-        connect(open,&QPushButton::clicked,this,[this]{emit activated(this);});
-        connect(locate,&QPushButton::clicked,this,[this]{emit locateRequested(this);});
-        connect(edit,&QPushButton::clicked,this,[this]{emit selected(this,false);emit expansionRequested(this);});
-    }
     layout->addWidget(small);updateRecord(e);
 }
 void NoteCard::updateRecord(const QJsonObject &e){
@@ -146,7 +179,7 @@ void NoteCard::updateRecord(const QJsonObject &e){
         type->setText(targetType=="website"?"网站":targetType=="folder"?"文件夹":"文件");
         preview->setText(targetType=="website"?QUrl(target).host():QFileInfo(QDir::fromNativeSeparators(target)).fileName());
         if(preview->text().isEmpty())preview->setText(QDir::toNativeSeparators(target));
-        preview->setToolTip(target);small->setToolTip(target);
+        preview->setToolTip(target);small->setToolTip(target+"\n（双击打开）");
     }else{preview->clear();meta->clear();}
 }
 void NoteCard::select(bool selected){

@@ -1,0 +1,51 @@
+.month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0;
+  margin: 0 -12px 16px;
+}
+.month-head {
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+  padding: 8px 0;
+}
+.month-cell {
+  box-sizing: border-box;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 16px 2px 6px;
+  min-height: 76px;
+  text-align: center;
+  position: relative;
+  overflow-wrap: anywhere;
+}
+.month-cell-active {
+  border-color: var(--primary);
+  background: var(--primary-bg);
+}
+.day-num {
+  font-size: 16px;
+  color: var(--text);
+}
+.day-sub {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.tag-rest, .tag-work {
+  position: absolute;
+  top: 1px;
+  right: 3px;
+  font-size: 10px;
+}
+.tag-rest { color: var(--accent); }
+.tag-work { color: var(--warning); }
+.dot-cal {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--danger);
+  margin: 3px auto 0;
+}

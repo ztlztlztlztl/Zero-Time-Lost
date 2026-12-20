@@ -2,6 +2,7 @@
 #include "pageheader.h"
 #include "deadlineeditor.h"
 #include "deadlinewidget.h"
+#include "calendaralmanac.h"
 #include "deadlinecalendarwidget.h"
 #include "deadlineagendawidget.h"
 #include "configmanager.h"
@@ -52,7 +53,10 @@ QWidget#deadlinePage QLabel[role="muted"] {font-size:12px;color:#81868e;}
     showCompleted=new QCheckBox("显示已完成");showCompleted->setObjectName("ddlShowCompleted");showCompleted->setChecked(QSettings().value("ddl/showCompleted",false).toBool());
     showCompleted->setStyleSheet(UiPalette::style("QCheckBox::indicator {width:14px;height:14px;border:1px solid #646a73;border-radius:2px;background:#101216;} QCheckBox::indicator:checked {border-color:#7f2636;background:#7f2636;}"));
     auto add=new QPushButton("＋新增");add->setObjectName("ddlAdd");add->setProperty("role","primary");
-    filters->addWidget(filterButton);filters->addWidget(showCompleted);filters->addStretch();filters->addWidget(add);layout->addLayout(filters);
+    overdueBadge=new QPushButton;overdueBadge->setObjectName("ddlOverdueBadge");overdueBadge->setCursor(Qt::PointingHandCursor);overdueBadge->hide();
+    overdueBadge->setStyleSheet("QPushButton { background:#381720; color:#ff8fa1; border:1px solid #8a2c3f; border-radius:4px; padding:5px 12px; font-size:12px; font-weight:600; } QPushButton:hover { background:#4c1d2a; }");
+    connect(overdueBadge,&QPushButton::clicked,this,[this]{tabs->setCurrentIndex(0);agenda->scrollToOverdue();});
+    filters->addWidget(filterButton);filters->addWidget(showCompleted);filters->addWidget(overdueBadge);filters->addStretch();filters->addWidget(add);layout->addLayout(filters);
     pages=new QStackedWidget;pages->setObjectName("ddlPages");agenda=new DeadlineAgendaWidget;agenda->setSelectionScope(this);calendar=new DeadlineCalendarWidget(dept);pages->addWidget(agenda);pages->addWidget(calendar);layout->addWidget(pages,1);
     connect(add,&QPushButton::clicked,this,[this]{edit();});
     connect(agenda,&DeadlineAgendaWidget::moreRequested,this,[this]{requested+=200;refresh();});
@@ -67,6 +71,15 @@ QWidget#deadlinePage QLabel[role="muted"] {font-size:12px;color:#81868e;}
         else{focusedDayInstances=true;pendingFocus=true;tabs->setCurrentIndex(0);}
     });
     connect(calendar,&DeadlineCalendarWidget::createRequested,this,[this](const QDate &date,int minute,const QString &type){anchor=date;setProperty("calendarNewType",type);setProperty("calendarNewTime",QDateTime(date,QTime(minute/60,minute%60)));edit();});
+    connect(calendar,&DeadlineCalendarWidget::intervalDraftRequested,this,[this](const QDate &date,int startMin,int endMin){
+        anchor=date;setProperty("calendarNewType",QStringLiteral("interval"));
+        setProperty("calendarNewStart",QDateTime(date,QTime(startMin/60,startMin%60)));
+        setProperty("calendarNewTime",QDateTime(date,QTime(endMin/60,endMin%60)));
+        edit();
+    });
+    connect(calendar,&DeadlineCalendarWidget::rescheduleRequested,this,[this](const TaskOccurrence &o,const QDateTime &s,const QDateTime &d){if(!dept->rescheduleOccurrence(o,s,d))emit saveFailed(dept->error());});
+    connect(calendar,&DeadlineCalendarWidget::completeRequested,this,[this](const TaskOccurrence &o){if(!dept->complete(o)){QMessageBox::warning(this,"操作失败",dept->error());refresh();}});
+    connect(CalendarAlmanac::instance(),&CalendarAlmanac::changed,this,[this]{calendar->setProperty("snapshot",QByteArray());refresh();});
     connect(calendar,&DeadlineCalendarWidget::detailRequested,this,&DeadlineWidget::showDetail);
     connect(dept,&DDLDepartment::temporalChanged,this,&DeadlineWidget::refresh);
     connect(agenda,&DeadlineAgendaWidget::detailRequested,this,&DeadlineWidget::showDetail);
@@ -106,12 +119,23 @@ DeadlineWidget::~DeadlineWidget(){if(queryCancel)queryCancel->store(true);}
 void DeadlineWidget::showItem(const QString &identity,const QDate &date){showDay(date);agenda->selectItem(identity);}
 void DeadlineWidget::applyPage(const QList<TaskOccurrence> &items,bool more,bool filtered,bool final){
     agenda->setProperty("loading",!final);
-    visible=items;if(focusedDayInstances&&filter.limitDates&&anchor>=filter.from&&anchor<=filter.to){auto dayFilter=filter;dayFilter.from=anchor;dayFilter.to=anchor;const auto day=CalendarQuery::page(dept->templates(),dayFilter,anchor,anchor,requested,QDateTime::currentDateTime(),showCompleted->isChecked());QSet<QString> ids;for(const auto &o:visible)ids.insert(o.identity());for(const auto &o:day.items)if(!ids.contains(o.identity())){visible.append(o);ids.insert(o.identity());}more=more||day.more;std::stable_sort(visible.begin(),visible.end(),CalendarRules::earlier);}
+    const auto now=QDateTime::currentDateTime();
+    auto overdue=dept->overdueOccurrences(now);
+    overdue.erase(std::remove_if(overdue.begin(),overdue.end(),[&](const auto &o){return !CalendarRules::matches(o,filter);}),overdue.end());
+    QSet<QString> overdueIds;for(const auto &o:overdue)overdueIds.insert(o.identity());
+    if(overdueBadge){
+        overdueBadge->setVisible(!overdue.isEmpty());
+        if(!overdue.isEmpty())overdueBadge->setText(QString("已逾期 %1 项").arg(overdue.size()));
+    }
+    agenda->setOverdueOccurrences(overdue);
+    visible=items;if(focusedDayInstances&&filter.limitDates&&anchor>=filter.from&&anchor<=filter.to){auto dayFilter=filter;dayFilter.from=anchor;dayFilter.to=anchor;const auto day=CalendarQuery::page(dept->templates(),dayFilter,anchor,anchor,requested,now,showCompleted->isChecked());QSet<QString> ids;for(const auto &o:visible)ids.insert(o.identity());for(const auto &o:day.items)if(!ids.contains(o.identity())){visible.append(o);ids.insert(o.identity());}more=more||day.more;std::stable_sort(visible.begin(),visible.end(),CalendarRules::earlier);}
+    visible.erase(std::remove_if(visible.begin(),visible.end(),[&](const auto &o){return overdueIds.contains(o.identity());}),visible.end());
     agenda->setMoreAvailable(more);agenda->setOccurrences(visible,anchor,filtered);
     if(pendingFocus&&tabs->currentIndex()==0){agenda->focusDate(anchor);pendingFocus=false;}
 }
 void DeadlineWidget::refresh(){
     if(refreshing)return;QScopedValueRollback<bool> guard(refreshing,true);
+    CalendarAlmanac::instance()->ensureYearSynced(anchor.year());
     const auto now=QDateTime::currentDateTime();if(now.date()!=lastToday){lastToday=now.date();if(followingToday){anchor=now.date();calendar->setDate(anchor);pendingFocus=true;}}
     calendar->setFilter(filter);updateHeading();filterButton->setText(filter.active()?"关闭筛选":"启用筛选");
     const auto key=QString("%1|%2|%3|%4|%5|%6|%7|%8|%9").arg(filter.keywords,filter.tags.join(','),filter.from.toString(Qt::ISODate),filter.to.toString(Qt::ISODate)).arg(filter.starred).arg(filter.calendarDDL).arg(filter.calendarIntervals).arg(filter.limitDates).arg(showCompleted->isChecked());
@@ -190,12 +214,12 @@ void DeadlineWidget::edit(const TaskOccurrence *item) {
     }
     if(item&&task["countLimited"].toBool())task["remainingCount"]=onlyThis?Recurrence::remaining(task):dept->suffixRemaining(item->taskId,QDate::fromString(item->key,Qt::ISODate));
     if(item){task["title"]=item->title;task["note"]=item->note;task["tags"]=item->tags;task["start"]=item->start.toString(Qt::ISODate);}
-    else {if(!property("calendarNewType").toString().isEmpty())task["type"]=property("calendarNewType").toString();task["title"]=property("draftTitle").toString();task["note"]=property("draftNote").toString();}
+    else {if(!property("calendarNewType").toString().isEmpty())task["type"]=property("calendarNewType").toString();if(property("calendarNewStart").toDateTime().isValid())task["start"]=property("calendarNewStart").toDateTime().toString(Qt::ISODate);task["title"]=property("draftTitle").toString();task["note"]=property("draftNote").toString();}
     const QString draftKey=item?("calendar/"+item->taskId+"/"+item->key+"/"+(onlyThis?"one":"series")):"calendar/new";
     const auto recovery=DraftStore::read(draftKey);if(!recovery.isEmpty())for(auto it=recovery.begin();it!=recovery.end();++it)if(it.key()!="id"&&it.key()!="instances"&&(!item||it.key()!="type"))task[it.key()]=it.value();
     const auto initial=item&&item->due.isValid()?item->due.toLocalTime():property("calendarNewTime").toDateTime().isValid()?property("calendarNewTime").toDateTime():QDateTime(anchor,QTime(10,0));
     DeadlineEditor dialog(task,recovery.isEmpty()?initial:QDateTime::fromString(task["due"].toString(),Qt::ISODate),item!=nullptr,onlyThis,this);
-    setProperty("calendarNewType",QVariant());setProperty("calendarNewTime",QVariant());
+    setProperty("calendarNewType",QVariant());setProperty("calendarNewStart",QVariant());setProperty("calendarNewTime",QVariant());
     const auto initialEditValues=dialog.values();
     setProperty("draftTitle",QVariant()); setProperty("draftNote",QVariant());
     connect(&dialog,&DeadlineEditor::submitted,&dialog,[&](QJsonObject updated){

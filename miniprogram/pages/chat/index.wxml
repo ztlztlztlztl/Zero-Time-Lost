@@ -1,0 +1,29 @@
+<view class="chat-page">
+  <view class="row">
+    <text class="muted">Z.T.L 智能助手 (DeepSeek)</text>
+    <view class="row">
+      <button class="btn btn-sm btn-accent" disabled="{{busy}}" bindtap="onDailyBrief">每日简报</button>
+      <button class="btn btn-sm" disabled="{{busy}}" bindtap="onClear">清空</button>
+    </view>
+  </view>
+
+  <scroll-view class="chat-list" scroll-y="true" scroll-into-view="{{scrollTo}}">
+    <view wx:if="{{messages.length === 0}}" class="empty">试试说：「明天下午3点项目评审」或「帮我搜一下…」</view>
+    <view wx:for="{{messages}}" wx:key="id" id="msg-{{index}}" class="bubble-row">
+      <view class="bubble {{item.role === 'user' ? 'bubble-user' : 'bubble-bot'}}">{{item.content}}</view>
+    </view>
+  </scroll-view>
+
+  <view class="pending-card" wx:if="{{pendingAction}}">
+    <view style="margin-bottom:12rpx;color:var(--accent);font-weight:600;">待确认：{{pendingAction.summary}}</view>
+    <view class="row">
+      <button class="btn btn-sm" style="flex:1;" loading="{{busy}}" disabled="{{busy}}" bindtap="onCancelAction">取消</button>
+      <button class="btn btn-sm btn-accent" style="flex:1;" loading="{{busy}}" disabled="{{busy}}" bindtap="onConfirmAction">确认执行</button>
+    </view>
+  </view>
+
+  <view class="row chat-composer">
+    <input class="input" value="{{inputText}}" bindinput="onInput" confirm-type="send" bindconfirm="onSend" placeholder="输入指令…" />
+    <button class="btn btn-accent" loading="{{busy}}" disabled="{{busy}}" bindtap="onSend">发送</button>
+  </view>
+</view>

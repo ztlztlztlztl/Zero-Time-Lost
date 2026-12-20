@@ -85,7 +85,7 @@ private slots:
             auto passwordAction=window.findChild<QPushButton*>("secretPasswordAction");QVERIFY(passwordAction);QCOMPARE(passwordAction->text(),QString("初始化"));
             QVERIFY(app.notes.create("settings-master-password"));app.notes.lock();QCOMPARE(passwordAction->text(),QString("修改密码"));
             QAction *calendar=nullptr;for(auto a:window.actions()){QVERIFY(a->shortcut()!=QKeySequence("Alt+D"));if(a->shortcut()==QKeySequence("Alt+C"))calendar=a;}QVERIFY(calendar);calendar->trigger();QVERIFY(!window.findChild<HomeWidget*>()->isVisible());
-            QCOMPARE(window.findChildren<QLabel*>("pageTitle").size(),4);
+            QCOMPARE(window.findChildren<QLabel*>("pageTitle").size(),5);
             window.showMaximized();window.saveWindowState();QVERIFY(QSettings().value("windowState").toInt()&Qt::WindowMaximized);
             window.showFullScreen();window.saveWindowState();QVERIFY(QSettings().value("windowState").toInt()&Qt::WindowFullScreen);
             window.showNormal();window.resize(780,600);window.saveWindowState();

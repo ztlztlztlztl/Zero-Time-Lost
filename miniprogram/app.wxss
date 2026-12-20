@@ -1,0 +1,243 @@
+page {
+  --page-bg: #f3f6f9;
+  --surface: #ffffff;
+  --input-bg: #f8fafc;
+  --text: #172c3b;
+  --muted: #526573;
+  --border: #d4dee5;
+  --primary: #1e5f86;
+  --primary-bg: #eaf2f8;
+  --accent: #1f665c;
+  --accent-bg: #e8f4f0;
+  --danger: #9c3450;
+  --danger-bg: #fbeef2;
+  --warning: #805212;
+  --warning-bg: #fff4db;
+  background-color: var(--page-bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.page {
+  min-height: 100vh;
+  padding: 16px 16px 32px;
+  box-sizing: border-box;
+}
+
+.card {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+
+.card-overdue {
+  background-color: var(--danger-bg);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--danger);
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+
+.title-lg {
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.muted {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.faint {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.badge {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 13px;
+  background-color: var(--primary-bg);
+  color: var(--primary);
+  overflow-wrap: anywhere;
+}
+
+.badge-danger {
+  background-color: var(--danger-bg);
+  color: var(--danger);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.row > view, .row > text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.btn {
+  box-sizing: border-box;
+  min-height: 44px;
+  height: auto;
+  max-width: 100%;
+  flex-shrink: 0;
+  margin: 0;
+  background-color: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 16px;
+  font-size: 15px;
+  line-height: 1.5;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.btn::after {
+  border: none;
+}
+
+.btn-primary {
+  background-color: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+
+.btn-accent {
+  background-color: var(--accent-bg);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.btn-danger {
+  background-color: var(--danger-bg);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.btn-sm {
+  padding: 8px 12px;
+  font-size: 14px;
+}
+
+.btn[disabled] {
+  background-color: var(--page-bg);
+  border-color: var(--border);
+  color: var(--muted);
+}
+
+.input, .textarea {
+  width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+  background-color: var(--input-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  color: var(--text);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.input {
+  box-sizing: border-box;
+  min-height: 44px;
+  height: max(44px, 3em);
+}
+
+.input-placeholder, .textarea-placeholder {
+  color: var(--muted);
+}
+
+.textarea {
+  min-height: 144px;
+  max-width: 100%;
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 100%;
+  margin-bottom: 12px;
+}
+
+.tab {
+  box-sizing: border-box;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background-color: var(--surface);
+  color: var(--muted);
+  font-size: 14px;
+  border: 1px solid transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tab-active {
+  background-color: var(--primary-bg);
+  color: var(--primary);
+  border-color: var(--primary);
+  font-weight: 600;
+}
+
+.modal-mask {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: rgba(23, 44, 59, 0.40);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 999;
+  padding: 16px;
+  box-sizing: border-box;
+}
+
+.modal-box {
+  width: 100%;
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 20px;
+  box-sizing: border-box;
+  max-height: 85vh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+.empty {
+  text-align: center;
+  color: var(--muted);
+  padding: 40px 16px;
+  font-size: 14px;
+}
+
+.field-label {
+  display: block;
+  font-size: 14px;
+  color: var(--muted);
+  margin: 16px 0 6px;
+}

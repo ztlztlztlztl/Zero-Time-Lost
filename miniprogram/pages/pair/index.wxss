@@ -1,0 +1,9 @@
+.pair-wrap { padding-top: 40px; }
+.pair-brand {
+  font-size: 36px;
+  font-weight: 700;
+  color: var(--primary);
+  letter-spacing: 2px;
+  margin-bottom: 8px;
+}
+.pair-wrap .btn-primary { width: 100%; }

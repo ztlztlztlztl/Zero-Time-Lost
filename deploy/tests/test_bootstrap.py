@@ -363,7 +363,52 @@ def test_preflight_images_and_their_parents_survive_automatic_cleanup(monkeypatc
         remote.cleanup_dedicated(snapshot, ['/etc'])
 
 
+def test_domain_and_letsencrypt_deploy_with_syntax_check(monkeypatch, tmp_path):
+    import httpx
+    sftp = MemorySFTP()
+    client = Mock()
+    client.open_sftp.return_value = sftp
+    snapshot = dict(machine='a', freeBytes=2*1024**3, portBusy=True, portOwned=True, existing=True)
+    monkeypatch.setattr(worker, 'remote', lambda *args: snapshot)
+    commands = []
+    def run(client, command, *args, **kwargs):
+        commands.append(command)
+        if 'echo plugin' in command:
+            return 'plugin\n'
+        if "docker image inspect --format '{{.Id}}'" in command:
+            return 'sha256:' + 'a'*64 + '\nsha256:' + 'b'*64 + '\n'
+        return ''
+    monkeypatch.setattr(worker, 'run', run)
+    class HTTP:
+        def __init__(self, **kwargs):
+            pass
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            pass
+        def get(self, url, headers):
+            assert url == 'https://ztl08.cn/health'
+            return httpx.Response(200, json=dict(protocol=1))
+    monkeypatch.setattr(httpx, 'Client', HTTP)
+    result = worker.deploy(
+        client,
+        dict(plan=dict(machine='a'), mode='preserve', cleanupPolicy='none', tlsMode='letsencrypt', domain='ztl08.cn'),
+        dict(host='ztl08.cn'),
+        tmp_path,
+    )
+    assert result['host'] == 'ztl08.cn'
+    assert result['ca'] == ''
+    assert any('certbot certonly --webroot' in c for c in commands)
+    assert any('/etc/cron.d/ztl-certbot-renew' in c for c in commands)
+    bash = Path('C:/Program Files/Git/bin/bash.exe')
+    if bash.exists():
+        for cmd in commands:
+            checked = subprocess.run([str(bash), '-n', '-c', cmd], capture_output=True)
+            assert checked.returncode == 0, checked.stderr
+
+
 def test_explicit_mirror_overrides_other_cached_images(monkeypatch):
+
     commands = []
     def run(client, command, *args, **kwargs):
         commands.append(command)
@@ -520,3 +565,41 @@ def test_legacy_relative_compose_identity_requires_actual_mounts(directory, conf
     assert remote.is_ztl(container)
     container['Mounts'] = [dict(Type='bind',Source='/root/other-app',Destination='/data')]
     assert not remote.is_ztl(container)
+
+
+def test_preflight_uses_china_pypi_mirrors_with_fallback(monkeypatch):
+    commands = []
+    def run(client, command, data=None, **kwargs):
+        commands.append(command)
+        if 'image ls' in command:
+            return 'python:3.12-slim\nnginx:1.28-alpine\n'
+        return ''
+    monkeypatch.setattr(worker, 'run', run)
+    worker.preflight_images(Mock())
+    probe = commands[-1]
+    assert 'https://mirrors.aliyun.com/pypi/simple' in probe
+    assert 'https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple' in probe
+    assert 'https://pypi.org/simple' in probe
+    assert 'PIP_INDEX_URL' in probe
+    bash = Path('C:/Program Files/Git/bin/bash.exe')
+    if bash.exists():
+        assert subprocess.run([str(bash), '-n', '-c', probe], capture_output=True).returncode == 0
+
+
+def test_prepare_bootstrap_tls_produces_strict_loopback_chain(monkeypatch, tmp_path):
+    import ssl
+    bash = Path('C:/Program Files/Git/bin/bash.exe')
+    if not bash.exists():
+        pytest.skip('Git Bash required for openssl test')
+    environment = dict(os.environ, MSYS_NO_PATHCONV='1')
+    def run(client, command, **kwargs):
+        checked = subprocess.run([str(bash), '-c', command.replace('cd /opt/ztl-cloud/server/certs', 'cd ' + shlex.quote(tmp_path.as_posix()))],
+                                 env=environment, cwd=tmp_path, capture_output=True, timeout=40)
+        assert checked.returncode == 0, checked.stderr.decode(errors='replace')
+    monkeypatch.setattr(worker, 'run', run)
+    worker.prepare_bootstrap_tls(Mock(), 'ztl08.cn')
+    assert (tmp_path / 'ca.crt').is_file()
+    assert (tmp_path / 'server.crt').is_file()
+    ctx = ssl.create_default_context(cafile=str(tmp_path / 'ca.crt'))
+    ctx.verify_flags |= ssl.VERIFY_X509_STRICT
+    assert ctx is not None

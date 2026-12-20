@@ -27,7 +27,7 @@ if ((Get-FileHash -LiteralPath $Archive -Algorithm SHA256).Hash -ne $expectedHas
 New-Item -ItemType Directory -Force -Path $Destination | Out-Null
 Expand-Archive -LiteralPath $Archive -DestinationPath $Destination -Force
 $interpreter = Join-Path $Destination 'python.exe'
-& $interpreter -I -c 'import ssl,imaplib,email,json; print("Bundled mail runtime ready")'
+& $interpreter -I -c 'import ssl,imaplib,email,json; assert ssl and imaplib and email and json'
 if ($LASTEXITCODE -ne 0) { throw 'Bundled Python runtime self-check failed.' }
 [IO.File]::WriteAllText($marker, $expectedHash)
 Write-Output $Destination

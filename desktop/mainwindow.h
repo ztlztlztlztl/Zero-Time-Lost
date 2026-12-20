@@ -2,7 +2,7 @@
 #include <QMainWindow>
 #include <QElapsedTimer>
 #include <QAbstractNativeEventFilter>
-class AppContext;class QStackedWidget;class HomeWidget;class SettingWidget;class MailWidget;class DeadlineWidget;class NoteWidget;class QSystemTrayIcon;
+class AppContext;class QStackedWidget;class HomeWidget;class SettingWidget;class MailWidget;class DeadlineWidget;class NoteWidget;class ChatWidget;class QSystemTrayIcon;
 class LocalDataService;
 class NavigationRail;
 class MainWindow:public QMainWindow,public QAbstractNativeEventFilter {
@@ -32,6 +32,7 @@ private:
     MailWidget *mail;
     DeadlineWidget *ddl;
     NoteWidget *notes;
+    ChatWidget *chat = nullptr;
     QSystemTrayIcon *tray;
     QElapsedTimer activity;
     bool quitting=false;

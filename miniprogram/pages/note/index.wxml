@@ -1,0 +1,98 @@
+<view class="page">
+  <view class="row" style="margin-bottom:20rpx;">
+    <view class="tabs" style="margin-bottom:0;">
+      <view class="tab {{tab === 'paper' ? 'tab-active' : ''}}" data-t="paper" bindtap="switchTab">纸条</view>
+      <view class="tab {{tab === 'bookmark' ? 'tab-active' : ''}}" data-t="bookmark" bindtap="switchTab">书签</view>
+      <view class="tab {{tab === 'secret' ? 'tab-active' : ''}}" data-t="secret" bindtap="switchTab">秘密</view>
+    </view>
+    <button wx:if="{{tab !== 'secret' || vaultUnlocked}}" class="btn btn-sm" style="border-color:var(--accent);color:var(--accent);" bindtap="openCreate">＋ 新增</button>
+  </view>
+
+  <view wx:if="{{tab === 'paper'}}">
+    <view class="card" wx:for="{{papers}}" wx:key="id">
+      <view class="row" style="margin-bottom:8rpx;">
+        <text style="font-weight:600;">{{item.title}}</text>
+        <button class="btn btn-sm btn-danger" data-id="{{item.id}}" bindtap="deleteNote">删</button>
+      </view>
+      <view class="muted" style="white-space:pre-wrap;">{{item.body}}</view>
+    </view>
+    <view wx:if="{{papers.length === 0}}" class="empty">暂无纸条</view>
+  </view>
+
+  <view wx:if="{{tab === 'bookmark'}}">
+    <view class="card" wx:for="{{bookmarks}}" wx:key="id" data-url="{{item.target}}" bindtap="copyUrl">
+      <view class="row">
+        <view style="flex:1;overflow:hidden;">
+          <view style="font-weight:600;">{{item.title}}</view>
+          <view class="faint" style="margin-top:4rpx;">{{item.target}}（点击复制）</view>
+        </view>
+        <button class="btn btn-sm btn-danger" data-id="{{item.id}}" catchtap="deleteNote">删</button>
+      </view>
+    </view>
+    <view wx:if="{{bookmarks.length === 0}}" class="empty">暂无网站书签</view>
+  </view>
+
+  <view wx:if="{{tab === 'secret'}}">
+    <view class="vault-banner" wx:if="{{!vaultUnlocked}}">
+      <view class="row">
+        <view>
+          <view style="font-weight:600;color:var(--accent);">🔒 端侧加密密库已锁定</view>
+          <view class="faint" style="margin-top:4rpx;">正文在本机按条解密，标题在锁定时可见</view>
+        </view>
+        <button class="btn btn-sm" style="border-color:var(--accent);color:var(--accent);" bindtap="openUnlock">{{vaultMeta ? '解锁' : '初始化'}}</button>
+      </view>
+    </view>
+
+    <view class="vault-banner" wx:else>
+      <view class="row">
+        <text style="color:var(--accent);font-weight:600;">🔓 密库已解锁（切后台自动销毁明文）</text>
+        <button class="btn btn-sm" bindtap="lockNow">立即锁定</button>
+      </view>
+    </view>
+
+    <view>
+      <view class="card" wx:for="{{vaultTitles}}" wx:key="id" data-id="{{item.id}}" bindtap="onVaultTitleTap">
+        <view class="row"><text>{{vaultUnlocked && selectedVaultId === item.id ? '🔓' : '🔒'}} {{item.title}}</text><text class="faint">{{vaultUnlocked ? '查看' : '解锁并查看'}}</text></view>
+      </view>
+    </view>
+    <view wx:if="{{vaultUnlocked}}">
+      <view class="card" wx:for="{{vaultItems}}" wx:key="id">
+        <view class="row" style="margin-bottom:8rpx;">
+          <text style="font-weight:600;">{{item.title}}</text>
+          <view class="row">
+            <button class="btn btn-sm" data-text="{{item.body}}" bindtap="copySecret">复制</button>
+            <button class="btn btn-sm btn-danger" data-id="{{item.id}}" data-rev="{{item.rev}}" bindtap="deleteSecret">删</button>
+          </view>
+        </view>
+        <view class="muted" style="white-space:pre-wrap;">{{item.body}}</view>
+      </view>
+      <view wx:if="{{vaultTitles.length > 0 && vaultItems.length === 0}}" class="empty">选择一条秘密查看正文</view>
+    </view>
+    <view wx:if="{{vaultTitles.length === 0}}" class="empty">密库暂无条目</view>
+  </view>
+
+  <view class="modal-mask" wx:if="{{showUnlock}}">
+    <view class="modal-box">
+      <view class="title-lg" style="font-size:18px;margin-bottom:16rpx;">{{vaultMeta ? '输入 Note 主密码' : '首次初始化云端密库'}}</view>
+      <input class="input" password="true" placeholder="至少 10 位主密码" value="{{masterPass}}" bindinput="onPassInput" style="margin-bottom:16rpx;" />
+      <view wx:if="{{kdfProgress > 0 && kdfProgress < 100}}" class="muted" style="margin-bottom:12rpx;">正在端侧派生密钥：{{kdfProgress}}%</view>
+      <view class="row">
+        <button class="btn" style="flex:1;" disabled="{{unlockBusy}}" bindtap="closeUnlock">取消</button>
+        <button class="btn btn-primary" style="flex:1;" loading="{{unlockBusy}}" disabled="{{unlockBusy}}" bindtap="submitUnlock">确认</button>
+      </view>
+    </view>
+  </view>
+
+  <view class="modal-mask" wx:if="{{showCreate}}">
+    <view class="modal-box">
+      <view class="title-lg" style="font-size:18px;margin-bottom:16rpx;">新增{{tab === 'paper' ? '纸条' : tab === 'bookmark' ? '书签' : '秘密'}}</view>
+      <input class="input" placeholder="标题" value="{{formTitle}}" bindinput="onFormTitle" style="margin-bottom:16rpx;" />
+      <input wx:if="{{tab === 'bookmark'}}" class="input" placeholder="https://..." value="{{formBody}}" bindinput="onFormBody" style="margin-bottom:20rpx;" />
+      <textarea wx:else class="textarea" placeholder="内容" value="{{formBody}}" bindinput="onFormBody" style="margin-bottom:20rpx;"></textarea>
+      <view class="row">
+        <button class="btn" style="flex:1;" bindtap="closeCreate">取消</button>
+        <button class="btn btn-primary" style="flex:1;" bindtap="submitCreate">保存</button>
+      </view>
+    </view>
+  </view>
+</view>

@@ -27,10 +27,17 @@ QString CloudConnection::identity(){
     QSettings s;return s.value("cloud/host").toString()+":"+s.value("cloud/port",443).toString()+":"+s.value("cloud/token").toString()+":"+s.value("cloud/ca").toString()+":"+s.value("cloud/enabled").toString();
 }
 void CloudConnection::request(const QString &path,const QJsonObject &body,Callback callback,bool post){
+    requestMethod(post?"POST":"GET",path,body,callback);
+}
+void CloudConnection::requestMethod(const QString &method,const QString &path,const QJsonObject &body,Callback callback){
     QString error;QNetworkRequest req;try{req=CloudProfile::current().request(path,&error);}catch(...){error="无法读取云端凭据";}
     if(!error.isEmpty()){QMetaObject::invokeMethod(this,[callback,error]{callback({},error);},Qt::QueuedConnection);return;}
     const auto expected=identity();const auto expectedGeneration=generation;
-    auto reply=post?network->post(req,QJsonDocument(body).toJson(QJsonDocument::Compact)):network->get(req);
+    const auto verb=method.toUpper();
+    QNetworkReply *reply=nullptr;
+    if(verb=="GET")reply=network->get(req);
+    else if(verb=="POST")reply=network->post(req,QJsonDocument(body).toJson(QJsonDocument::Compact));
+    else reply=network->sendCustomRequest(req,verb.toUtf8(),body.isEmpty()?QByteArray():QJsonDocument(body).toJson(QJsonDocument::Compact));
     activeReplies.insert(reply);
     connect(reply,&QNetworkReply::finished,this,[this,reply,callback,expected,expectedGeneration]{
         activeReplies.remove(reply);
@@ -38,15 +45,18 @@ void CloudConnection::request(const QString &path,const QJsonObject &body,Callba
         if(expected!=identity()||expectedGeneration!=generation){callback({},"云端配置已改变，本次响应未应用");return;}
         const int http=reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         const auto bytes=reply->readAll();
-        if(reply->error()!=QNetworkReply::NoError||http!=200){
+        if(reply->error()!=QNetworkReply::NoError||http<200||http>=300){
             QString message;
+            const auto doc=QJsonDocument::fromJson(bytes).object();
+            const auto detailText=doc["detail"].isString()?doc["detail"].toString():QString();
             if(http==401)message="云端令牌无效，请检查设置";
-            else if(http==409)message="云端数据版本或游标异常，请核查服务器备份恢复情况";
+            else if(http==409)message=detailText.isEmpty()?"云端数据版本或游标异常，请核查服务器备份恢复情况":detailText;
             else if(http==422){
-                const auto details=QJsonDocument::fromJson(bytes).object()["detail"].toArray();
-                const auto reason=details.isEmpty()?QString():details.first().toObject()["msg"].toString().left(240);
+                const auto details=doc["detail"].toArray();
+                const auto reason=details.isEmpty()?detailText:details.first().toObject()["msg"].toString().left(240);
                 message="云端数据校验失败（HTTP 422）"+(reason.isEmpty()?QString():"："+reason)+"；本地修改已保留";
             }
+            else if(!detailText.isEmpty())message=detailText;
             else if(reply->error()==QNetworkReply::SslHandshakeFailedError)message="云端 HTTPS 验证失败，请检查 IP、系统时间及证书文件";
             else message="云端连接失败（HTTP "+QString::number(http)+"），本地修改已保留";
             callback({},message);return;

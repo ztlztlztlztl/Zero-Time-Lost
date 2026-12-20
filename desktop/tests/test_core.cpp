@@ -33,11 +33,28 @@ private slots:
         QVERIFY(add("done",today));for(const auto &o:department.occurrences(today,today))if(o.taskId=="done")QVERIFY(department.complete(o));
         QVERIFY(add("removed",today));QVERIFY(department.setDeleted("removed",true));
         QVERIFY(add("moved",today,"daily"));QVERIFY(department.setOccurrence("moved",today.toString(Qt::ISODate),{{"due",QDateTime(today.addDays(1),QTime(2,0)).toString(Qt::ISODate)}}));
-        auto counts=department.daySummary(today);QVERIFY(counts.available);QCOMPARE(counts.today,3);QCOMPARE(counts.tomorrow,4);QCOMPARE(counts.overdue,1);
+        auto counts=department.daySummary(today);QVERIFY(counts.available);QCOMPARE(counts.today,3);QCOMPARE(counts.tomorrow,4);QCOMPARE(counts.overdue,13);
         // Date boundaries, rather than the next future occurrence, determine the count.
-        counts=department.daySummary(today.addDays(1));QCOMPARE(counts.today,4);QCOMPARE(counts.tomorrow,2);QCOMPARE(counts.overdue,2);
-        QVERIFY(department.setPaused("daily",true));counts=department.daySummary(today);QCOMPARE(counts.today,2);QCOMPARE(counts.tomorrow,3);
+        counts=department.daySummary(today.addDays(1));QCOMPARE(counts.today,4);QCOMPARE(counts.tomorrow,2);QCOMPARE(counts.overdue,16);
+        QVERIFY(department.setPaused("daily",true));counts=department.daySummary(today);QCOMPARE(counts.today,2);QCOMPARE(counts.tomorrow,3);QCOMPARE(counts.overdue,3);
         QVERIFY(!department.daySummary({}).available);
+    }
+    void overdueRecurringStackingAndRescheduleUndo(){
+        QTemporaryDir dir;TaskRepository repo(dir.filePath("overdue.db"));DDLDepartment d(&repo);
+        const auto now=QDateTime::currentDateTime();
+        const auto today=now.date();
+        QVERIFY(d.save({{"id","daily-past"},{"title","每日打卡"},{"type","ddl"},{"repeat","daily"},{"hasDue",true},{"due",QDateTime(today.addDays(-3),QTime(0,1)).toString(Qt::ISODate)}}));
+        auto overdue=d.overdueOccurrences(now);
+        QCOMPARE(overdue.size(),4);
+        QVERIFY(d.complete(overdue.first()));
+        QCOMPARE(d.overdueOccurrences(now).size(),3);
+        QVERIFY(d.save({{"id","iv"},{"title","区间"},{"type","interval"},{"repeat","none"},{"hasDue",true},{"start",QDateTime(today.addDays(1),QTime(9,0)).toString(Qt::ISODate)},{"due",QDateTime(today.addDays(1),QTime(10,0)).toString(Qt::ISODate)}}));
+        const auto iv=d.occurrences(today.addDays(1),today.addDays(1)).last();
+        QCOMPARE(iv.taskId,QString("iv"));
+        QVERIFY(d.rescheduleOccurrence(iv,QDateTime(today.addDays(1),QTime(11,0)),QDateTime(today.addDays(1),QTime(12,30))));
+        QCOMPARE(d.occurrences(today.addDays(1),today.addDays(1)).last().start.time(),QTime(11,0));
+        QVERIFY(d.undo());
+        QCOMPARE(d.occurrences(today.addDays(1),today.addDays(1)).last().start.time(),QTime(9,0));
     }
     void monthlyScheduleAndOverrides(){
         QTemporaryDir dir;TaskRepository repo(dir.filePath("monthly.db"));DDLDepartment d(&repo);d.setQuiet(0,0);

@@ -1,5 +1,6 @@
 #include "mailmanager.h"
 #include "configmanager.h"
+#include "mailaccountmanager.h"
 #include <QDateTime>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -20,7 +21,7 @@ bool MailManager::initialize() {
     m_mailEngine->createTable(
         "CREATE TABLE IF NOT EXISTS mails(owner_email TEXT,uid TEXT,sender TEXT,subject TEXT,subject_fold "
         "TEXT,timestamp INTEGER,isRead INTEGER,body TEXT,hidden INTEGER DEFAULT 0,starred INTEGER DEFAULT "
-        "0,PRIMARY KEY(owner_email,uid))");
+        "0,server_owned INTEGER DEFAULT 0,PRIMARY KEY(owner_email,uid))");
     m_mailEngine->createTable(
         "CREATE TABLE IF NOT EXISTS pending_seen(address TEXT,uid TEXT,PRIMARY KEY(address,uid))");
     m_mailEngine->createTable("CREATE TABLE IF NOT EXISTS cloud_flags(address TEXT,uid TEXT,payload "
@@ -33,6 +34,8 @@ bool MailManager::initialize() {
     columns.finish();
     if (!names.contains("date_source"))
         m_mailEngine->executeNonQuery("ALTER TABLE mails ADD COLUMN date_source TEXT DEFAULT 'header'");
+    if (!names.contains("server_owned"))
+        m_mailEngine->executeNonQuery("ALTER TABLE mails ADD COLUMN server_owned INTEGER DEFAULT 0");
     for (const auto &field : {"body_loaded", "body_accessed"})
         if (!names.contains(field))
             m_mailEngine->executeNonQuery(
@@ -63,6 +66,8 @@ bool MailManager::initialize() {
     m_mailEngine->executeNonQuery("UPDATE mails SET uid='legacy:'||uid WHERE instr(uid,':')=0");
     m_mailEngine->createTable(
         "CREATE TABLE IF NOT EXISTS sync_state(address TEXT PRIMARY KEY,validity TEXT,cursor INTEGER)");
+    m_mailEngine->createTable(
+        "CREATE TABLE IF NOT EXISTS cloud_mail_state(server TEXT PRIMARY KEY,accounts TEXT NOT NULL,snapshot INTEGER NOT NULL)");
     m_mailEngine->executeNonQuery(
         "CREATE INDEX IF NOT EXISTS mails_date ON mails(timestamp DESC,owner_email,uid)");
     initialized=initializationError.isEmpty();
@@ -100,11 +105,58 @@ QList<MailBrief> MailManager::query(const QString &text, const QString &account,
 qint64 MailManager::unreadCount() const {
     if (!ready())
         return -1;
-    auto query = m_mailEngine->executeQuery("SELECT COUNT(*) FROM mails WHERE hidden=0 AND isRead=0");
-    return query.next() ? query.value(0).toLongLong() : -1;
+    if (m_mutedPatterns.isEmpty()) {
+        auto query = m_mailEngine->executeQuery("SELECT COUNT(*) FROM mails WHERE hidden=0 AND isRead=0");
+        return query.next() ? query.value(0).toLongLong() : -1;
+    }
+    auto query = m_mailEngine->executeQuery("SELECT sender FROM mails WHERE hidden=0 AND isRead=0");
+    if (!query.isActive() && query.lastError().isValid())
+        return -1;
+    qint64 count = 0;
+    while (query.next()) {
+        if (!isMutedSender(query.value(0).toString()))
+            ++count;
+    }
+    return count;
+}
+
+void MailManager::setMutedPatterns(const QStringList &patterns) {
+    QStringList clean;
+    for (const QString &p : patterns) {
+        const QString s = p.trimmed().toLower();
+        if (!s.isEmpty() && !clean.contains(s))
+            clean.append(s);
+    }
+    if (clean == m_mutedPatterns)
+        return;
+    m_mutedPatterns = clean;
+    QSettings().setValue("mail/mutedPatterns", m_mutedPatterns);
+    emit changed();
+}
+
+bool MailManager::isMutedSender(const QString &sender) const {
+    if (m_mutedPatterns.isEmpty())
+        return false;
+    QString low = sender.trimmed().toLower();
+    const int lt = low.lastIndexOf(QLatin1Char('<'));
+    const int gt = low.lastIndexOf(QLatin1Char('>'));
+    if (lt >= 0 && gt > lt)
+        low = low.mid(lt + 1, gt - lt - 1).trimmed();
+    low.remove(QLatin1Char('"'));
+    if (low.isEmpty())
+        return false;
+    const int at = low.lastIndexOf(QLatin1Char('@'));
+    const QString domain = at >= 0 ? low.mid(at + 1) : QString();
+    for (const QString &pat : m_mutedPatterns) {
+        if (low == pat)
+            return true;
+        if (!domain.isEmpty() && (domain == pat || domain.endsWith(QLatin1Char('.') + pat)))
+            return true;
+    }
+    return false;
 }
 bool MailManager::checkMail(QString address, QString uid) {
-    if (!initialize()) return false;
+    if (!initialize() || isReadOnly(address, uid)) return false;
     const bool ok = m_mailEngine->executeNonQuery(
         "UPDATE mails SET isRead=1 WHERE owner_email=? AND uid=? AND hidden=0", {address, uid});
     if (ok) {
@@ -112,6 +164,16 @@ bool MailManager::checkMail(QString address, QString uid) {
         emit changed();
     }
     return ok;
+}
+bool MailManager::isReadOnly(const QString &address, const QString &uid) const {
+    if (uid.startsWith("legacy:"))
+        return true;
+    if (!ready())
+        return false;
+    auto query = m_mailEngine->executeQuery(
+        "SELECT server_owned FROM mails WHERE owner_email=? AND uid=?", {address, uid});
+    return query.next() && query.value(0).toBool() &&
+           MailAccountManager::getInstance()->getMailAcc(address).address.isEmpty();
 }
 bool MailManager::addMail(const MailBrief &m) {
     if (!initialize()) return false;
@@ -125,7 +187,7 @@ bool MailManager::addMail(const MailBrief &m) {
     return ok;
 }
 bool MailManager::deleteMail(const QString &a, const QString &u) {
-    if (!initialize()) return false;
+    if (!initialize() || isReadOnly(a, u)) return false;
     const bool ok = m_mailEngine->executeNonQuery(
         "UPDATE mails SET hidden=1,sender='',timestamp=0,isRead=0,body='',starred=0,body_loaded=0 WHERE "
         "owner_email=? AND uid=?",
@@ -142,7 +204,7 @@ bool MailManager::isDeleted(const QString &a, const QString &u) const {
     return q.next() && q.value(0).toBool();
 }
 bool MailManager::restoreMail(const QString &a, const QString &u, const QJsonObject &message) {
-    if (message["id"].toString() != u || !message["from"].isString() || !message["subject"].isString() ||
+    if (isReadOnly(a, u) || message["id"].toString() != u || !message["from"].isString() || !message["subject"].isString() ||
         !message["date"].isDouble() || !isDeleted(a, u))
         return false;
     const bool ok = m_mailEngine->executeNonQuery(
@@ -159,7 +221,7 @@ bool MailManager::restoreMail(const QString &a, const QString &u, const QJsonObj
     return ok;
 }
 bool MailManager::setStar(const QString &a, const QString &u, bool star) {
-    if (!initialize()) return false;
+    if (!initialize() || isReadOnly(a, u)) return false;
     const bool ok = m_mailEngine->executeNonQuery(
         "UPDATE mails SET starred=? WHERE owner_email=? AND uid=? AND hidden=0", {star, a, u});
     if (ok) {
@@ -293,6 +355,74 @@ bool MailManager::saveBatch(const QString &address, const QJsonObject &data, boo
     emit changed();
     return true;
 }
+bool MailManager::importServerMessages(const QJsonArray &messages) {
+    if (!initialize() || !m_mailEngine->beginTransaction())
+        return false;
+    bool ok = true;
+    for (const auto &value : messages) {
+        if (!value.isObject()) {
+            ok = false;
+            break;
+        }
+        const auto message = value.toObject();
+        const auto address = message["account"].toString().trimmed();
+        const auto originalId = message["id"].toString().trimmed();
+        if (address.isEmpty() || originalId.isEmpty()) {
+            ok = false;
+            break;
+        }
+        const bool archived = message["legacy"].toBool() || message["readOnly"].toBool();
+        const auto uid = archived && !originalId.startsWith("legacy:") ? "legacy:" + originalId : originalId;
+        const auto previousUid = archived ? originalId : "legacy:" + originalId;
+        if (uid != previousUid) {
+            ok = m_mailEngine->executeNonQuery(
+                     "DELETE FROM mails WHERE owner_email=? AND uid=? AND EXISTS("
+                     "SELECT 1 FROM mails WHERE owner_email=? AND uid=?)",
+                     {address, previousUid, address, uid}) && ok;
+            ok = ok && m_mailEngine->executeNonQuery(
+                           "UPDATE mails SET uid=? WHERE owner_email=? AND uid=?",
+                           {uid, address, previousUid});
+        }
+        if (!ok)
+            break;
+        const bool hidden = message["hidden"].toBool();
+        const QString sender = hidden ? QString() : message["from"].toString();
+        const QString subject = message["subject"].toString();
+        const qint64 timestamp = hidden ? 0 : message["date"].toVariant().toLongLong();
+        const QString body = hidden ? QString() : message["body"].toString();
+        const bool bodyLoaded = !hidden && message["body"].isString();
+        ok = m_mailEngine->executeNonQuery(
+                 "INSERT OR IGNORE INTO mails(owner_email,uid,sender,subject,subject_fold,timestamp,isRead,"
+                 "body,hidden,starred,date_source,body_loaded,server_owned) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                 {address, uid, sender, subject, subject.toCaseFolded(), timestamp,
+                  hidden ? 0 : message["read"].toBool(), body, hidden,
+                  hidden ? 0 : message["starred"].toBool(), message["dateSource"].toString("header"), bodyLoaded, 1}) && ok;
+        if (ok && !hidden) {
+            ok = m_mailEngine->executeNonQuery(
+                     "UPDATE mails SET sender=?,subject=?,subject_fold=?,timestamp=?,date_source=?,server_owned=1 "
+                     "WHERE owner_email=? AND uid=? AND hidden=0",
+                     {sender, subject, subject.toCaseFolded(), timestamp,
+                      message["dateSource"].toString("header"), address, uid});
+        }
+        if (!ok)
+            break;
+        auto pending = m_mailEngine->executeQuery(
+            "SELECT payload FROM cloud_flags WHERE address=? AND uid=?", {address, originalId});
+        if (pending.next()) {
+            const auto localFlags = QJsonDocument::fromJson(pending.value(0).toByteArray()).object();
+            pending.finish();
+            ok = applyCloudFlags(localFlags, false);
+        }
+        if (!ok)
+            break;
+    }
+    if (!ok || !m_mailEngine->commitTransaction()) {
+        m_mailEngine->rollbackTransaction();
+        return false;
+    }
+    emit changed();
+    return true;
+}
 void MailManager::clearUp() {
     delete m_mailEngine;
     m_mailEngine = nullptr;
@@ -305,6 +435,26 @@ qint64 MailManager::oldestUid(const QString &address, const QString &validity) {
                                         "mails WHERE owner_email=? AND uid LIKE ?",
                                         {address, validity + ":%"});
     return q.next() ? q.value(0).toLongLong() : 0;
+}
+
+qint64 MailManager::cloudSnapshot(const QString &server, const QStringList &accounts) {
+    if (server.isEmpty() || !initialize())
+        return 0;
+    const auto accountList = QJsonDocument(QJsonArray::fromStringList(accounts)).toJson(QJsonDocument::Compact);
+    auto query = m_mailEngine->executeQuery("SELECT accounts,snapshot FROM cloud_mail_state WHERE server=?", {server});
+    if (!query.next() || query.value(0).toByteArray() != accountList)
+        return 0;
+    return query.value(1).toLongLong();
+}
+
+bool MailManager::saveCloudSnapshot(const QString &server, const QStringList &accounts, qint64 snapshot) {
+    if (server.isEmpty() || snapshot < 0 || !initialize())
+        return false;
+    const auto accountList = QJsonDocument(QJsonArray::fromStringList(accounts)).toJson(QJsonDocument::Compact);
+    return m_mailEngine->executeNonQuery(
+        "INSERT INTO cloud_mail_state(server,accounts,snapshot) VALUES(?,?,?) "
+        "ON CONFLICT(server) DO UPDATE SET accounts=excluded.accounts,snapshot=excluded.snapshot",
+        {server, accountList, snapshot});
 }
 
 QStringList MailManager::pendingSeen(const QString &address) {
@@ -326,7 +476,9 @@ QJsonArray MailManager::cloudFlags(bool *ok) const {
     auto q =
         m_mailEngine->executeQuery("SELECT owner_email,uid,isRead,starred,hidden,subject,sender,timestamp "
                                    "FROM mails WHERE uid NOT LIKE 'legacy:%'");
-    while (q.next())
+    while (q.next()) {
+        if (MailAccountManager::getInstance()->getMailAcc(q.value(0).toString()).address.isEmpty())
+            continue;
         result.append(QJsonObject{{"address", q.value(0).toString()},
                                   {"uid", q.value(1).toString()},
                                   {"read", q.value(2).toBool()},
@@ -335,6 +487,7 @@ QJsonArray MailManager::cloudFlags(bool *ok) const {
                                   {"subject", q.value(5).toString()},
                                   {"sender", q.value(6).toString()},
                                   {"timestamp", q.value(7).toLongLong()}});
+    }
     if (!q.isActive() || q.lastError().isValid())
         return {};
     q.finish();
@@ -355,6 +508,13 @@ bool MailManager::applyCloudFlags(const QJsonObject &flags, bool notify) {
         return false;
     if (notify && !m_mailEngine->beginTransaction())
         return false;
+    QString localUid = uid;
+    auto archived = m_mailEngine->executeQuery(
+        "SELECT uid FROM mails WHERE owner_email=? AND uid IN (?,?) ORDER BY uid=? DESC LIMIT 1",
+        {address, uid, "legacy:" + uid, uid});
+    if (archived.next())
+        localUid = archived.value(0).toString();
+    archived.finish();
     bool ok =
         m_mailEngine->executeNonQuery("INSERT OR REPLACE INTO cloud_flags VALUES(?,?,?)",
                                       {address, uid, QJsonDocument(flags).toJson(QJsonDocument::Compact)});
@@ -362,18 +522,31 @@ bool MailManager::applyCloudFlags(const QJsonObject &flags, bool notify) {
         ok = ok && m_mailEngine->executeNonQuery(
                        "UPDATE mails SET hidden=1,sender='',timestamp=0,isRead=0,body='',starred=0 WHERE "
                        "owner_email=? AND uid=?",
-                       {address, uid});
-    else
+                       {address, localUid});
+    else {
+        auto values = flags;
+        auto existing = m_mailEngine->executeQuery(
+            "SELECT subject,sender,timestamp FROM mails WHERE owner_email=? AND uid=?", {address, localUid});
+        if (existing.next()) {
+            if (!values.contains("subject"))
+                values["subject"] = existing.value(0).toString();
+            if (!values.contains("sender"))
+                values["sender"] = existing.value(1).toString();
+            if (!values.contains("timestamp"))
+                values["timestamp"] = existing.value(2).toLongLong();
+        }
+        existing.finish();
         ok = ok &&
              m_mailEngine->executeNonQuery(
                  "UPDATE mails SET hidden=0,isRead=?,starred=?,subject=?,subject_fold=?,sender=?,timestamp=? "
                  "WHERE owner_email=? AND uid=?",
-                 {flags["read"].toBool(), flags["starred"].toBool(), flags["subject"].toString(),
-                  flags["subject"].toString().toCaseFolded(), flags["sender"].toString(),
-                  flags["timestamp"].toInteger(), address, uid});
+                 {values["read"].toBool(), values["starred"].toBool(), values["subject"].toString(),
+                  values["subject"].toString().toCaseFolded(), values["sender"].toString(),
+                  values["timestamp"].toInteger(), address, localUid});
+    }
     ok = ok && m_mailEngine->executeNonQuery("DELETE FROM cloud_flags WHERE address=? AND uid=? AND "
                                              "EXISTS(SELECT 1 FROM mails WHERE owner_email=? AND uid=?)",
-                                             {address, uid, address, uid});
+                                             {address, uid, address, localUid});
     if (notify) {
         if (ok)
             ok = m_mailEngine->commitTransaction();

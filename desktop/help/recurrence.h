@@ -18,7 +18,7 @@ inline QDateTime endAt(const QJsonObject &task,const QDate &day){
     const auto t=templateAt(task,day);auto end=QDateTime(day,start(t).time(),zone(t));
     if(t["type"]=="interval"){
         const auto base=QDateTime::fromString(t["start"].toString(),Qt::ISODate).toTimeZone(zone(t));
-        const auto begin=QDateTime(day,base.time(),zone(t),QDateTime::TransitionResolution::PreferBefore);
+        const auto begin=QDateTime(day,base.time(),zone(t),QDateTime::TransitionResolution::RelativeToBefore);
         if(begin.time()!=base.time()||end.time()!=start(t).time()||begin>=end)end=begin.addSecs(base.time().secsTo(start(t).time()));
     }return end;
 }

@@ -1,0 +1,47 @@
+<view class="page">
+  <view class="row" style="margin-bottom:16rpx;">
+    <view class="tabs" style="margin-bottom:0;">
+      <view class="tab {{category === 'all' ? 'tab-active' : ''}}" data-c="all" bindtap="switchCat">全部</view>
+      <view class="tab {{category === 'unread' ? 'tab-active' : ''}}" data-c="unread" bindtap="switchCat">未读</view>
+      <view class="tab {{category === 'starred' ? 'tab-active' : ''}}" data-c="starred" bindtap="switchCat">收藏</view>
+      <view class="tab {{category === 'deleted' ? 'tab-active' : ''}}" data-c="deleted" bindtap="switchCat">已删</view>
+    </view>
+    <button class="btn btn-sm" bindtap="toggleMuted">{{includeMuted ? '隐藏静音' : '显示静音'}}</button>
+  </view>
+
+  <view wx:for="{{messages}}" wx:key="id" class="card" data-idx="{{index}}" bindtap="openMail">
+    <view class="row">
+      <view style="flex:1;overflow:hidden;">
+        <view style="font-weight:{{item.read ? '400' : '600'}};">
+          <text wx:if="{{!item.read}}" class="unread-dot"></text>
+          <text wx:if="{{item.starred}}">★ </text>{{item.subject || '(无主题)'}}
+        </view>
+        <view class="faint" style="margin-top:6rpx;">{{item.from}} · {{item.account}}</view>
+        <view wx:if="{{item.readOnly}}" class="archive-label">旧账号邮件 · 只读</view>
+      </view>
+    </view>
+  </view>
+  <view wx:if="{{messages.length === 0}}" class="empty">暂无邮件</view>
+
+  <view class="modal-mask" wx:if="{{reading}}">
+    <view class="modal-box">
+      <view style="font-size:18px;font-weight:600;margin-bottom:6rpx;">{{reading.subject || '(无主题)'}}</view>
+      <view class="faint">发件人：{{reading.from}}</view>
+      <view wx:if="{{reading.readOnly}}" class="archive-label">旧账号邮件 · 只读</view>
+      <view class="mail-body">
+        <rich-text wx:if="{{bodyHtml}}" nodes="{{bodyHtml}}"></rich-text>
+        <view wx:elif="{{bodyError}}" class="mail-body-error">
+          <text>{{bodyError}}</text>
+          <button wx:if="{{!loadingBody}}" class="btn btn-sm" bindtap="loadMailBody">重试</button>
+        </view>
+        <text wx:elif="{{loadingBody}}" class="muted">正在加载正文…</text>
+      </view>
+      <view class="row" style="flex-wrap:wrap;">
+        <button wx:if="{{!reading.readOnly}}" class="btn btn-sm" bindtap="toggleStar">{{reading.starred ? '取消收藏' : '收藏'}}</button>
+        <button wx:if="{{!reading.readOnly}}" class="btn btn-sm" bindtap="muteSender">静音发件人</button>
+        <button wx:if="{{!reading.readOnly}}" class="btn btn-sm btn-danger" bindtap="deleteMail">删除</button>
+        <button class="btn btn-sm btn-primary" bindtap="closeMail">关闭</button>
+      </view>
+    </view>
+  </view>
+</view>

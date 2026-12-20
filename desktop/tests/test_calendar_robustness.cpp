@@ -11,6 +11,8 @@
 #include "configmanager.h"
 #include "paths.h"
 #include "calendardto.h"
+#include "uipalette.h"
+#include <cmath>
 
 class CalendarRobustnessTests:public QObject {
     Q_OBJECT
@@ -23,6 +25,77 @@ class CalendarRobustnessTests:public QObject {
     QList<QAbstractButton*> cards(QWidget &w){return w.findChildren<QAbstractButton*>("ddlAgendaCard");}
 private slots:
     void initTestCase(){QVERIFY(storage.isValid());qputenv("ZTL_DATA_DIR",storage.path().toUtf8());Paths::initialize();QCoreApplication::setOrganizationName("ZTL-Tests");QCoreApplication::setApplicationName("CalendarRobustness");QSettings::setDefaultFormat(QSettings::IniFormat);QSettings::setPath(QSettings::IniFormat,QSettings::UserScope,storage.path());ConfigManager::getInstance()->initialize();}
+    void agendaNowBelongsToToday_data(){
+        QTest::addColumn<int>("scenario");
+        QTest::newRow("empty")<<0;
+        QTest::newRow("past-only")<<1;
+        QTest::newRow("future-only")<<2;
+        QTest::newRow("past-and-future")<<3;
+    }
+    void agendaNowBelongsToToday(){
+        QFETCH(int,scenario);
+        const auto now=QDateTime::currentDateTime();
+        QList<TaskOccurrence> items;
+        for(int offset:{-1,1}){
+            if(!(scenario&(offset<0?1:2)))continue;
+            TaskOccurrence item;item.taskId=QString::number(offset);item.key="one";
+            item.title=item.taskId;item.due=now.addSecs(offset*3600);
+            items.append(item);
+        }
+        DeadlineAgendaWidget agenda;agenda.resize(1000,700);agenda.show();
+        const auto sunday=now.date().addDays(7-now.date().dayOfWeek());
+        for(const auto &anchor:{now.date().addDays(15),sunday,now.date().addDays(-7),now.date()}){
+            agenda.setOccurrences(items,anchor,false);
+            const auto lines=agenda.findChildren<QLabel*>("ddlNowBoundary");
+            QCOMPARE(lines.size(),1);
+            QWidget *group=lines.first()->parentWidget();
+            while(group&&group->objectName()!="ddlDateGroup")group=group->parentWidget();
+            QVERIFY(group);
+            QCOMPARE(group->property("date").toDate(),now.date());
+            auto entries=qobject_cast<QVBoxLayout*>(group->layout()->itemAt(1)->layout());
+            QVERIFY(entries);
+            const int boundary=entries->indexOf(lines.first());
+            for(auto card:group->findChildren<QAbstractButton*>("ddlAgendaCard")){
+                int row=-1;
+                for(int i=0;i<entries->count();++i){
+                    auto layout=entries->itemAt(i)->layout();
+                    if(layout&&layout->indexOf(card)>=0)row=i;
+                }
+                QVERIFY(row>=0);
+                QCOMPARE(row<boundary,card->property("due").toDateTime()<=now);
+            }
+        }
+    }
+    void agendaNowStaysUniqueWhenGroupsAreReused(){
+        const auto today=QDate::currentDate();
+        TaskOccurrence item;item.taskId="future";item.key="one";item.title="future";
+        item.due=QDateTime(today.addDays(10),QTime(10,0));
+        DeadlineAgendaWidget agenda;
+        for(int offset:{10,9,8,10,0,-1,8}){
+            agenda.setOccurrences({item},today.addDays(offset),false);
+            QCOMPARE(agenda.findChildren<QLabel*>("ddlNowBoundary").size(),1);
+        }
+    }
+    void agendaNowSurvivesCalendarTabNavigation(){
+        TaskRepository repo(storage.filePath("now-navigation.db"));DDLDepartment dept(&repo);
+        DeadlineWidget page(&dept);page.resize(1100,800);page.show();
+        auto tabs=page.findChild<QTabBar*>("ddlTabs");
+        auto calendar=page.findChild<DeadlineCalendarWidget*>();
+        auto agenda=page.findChild<DeadlineAgendaWidget*>();
+        QVERIFY(tabs&&calendar&&agenda);
+        const auto today=QDate::currentDate();
+        for(int offset:{7,14,0,-7,7}){
+            tabs->setCurrentIndex(1);calendar->setDate(today.addDays(offset));
+            calendar->dateActivated(today.addDays(offset));
+            QTRY_COMPARE(tabs->currentIndex(),0);
+            QTRY_COMPARE(agenda->findChildren<QLabel*>("ddlNowBoundary").size(),1);
+            auto group=agenda->findChildren<QLabel*>("ddlNowBoundary").first()->parentWidget();
+            while(group&&group->objectName()!="ddlDateGroup")group=group->parentWidget();
+            QVERIFY(group);QCOMPARE(group->property("date").toDate(),today);
+            tabs->setCurrentIndex(2);tabs->setCurrentIndex(0);
+            QTRY_COMPARE(agenda->findChildren<QLabel*>("ddlNowBoundary").size(),1);
+        }
+    }
     void suffixCountAndIdentity(){
         TaskRepository repo(storage.filePath("count.db"));DDLDepartment dept(&repo);QVERIFY(dept.save(make("ten")));const auto before=dept.occurrences(day,day.addDays(30));auto t=suffix(dept,before[4]);t["note"]="changed note";
         QCOMPARE(t["remainingCount"].toInt(),6);const auto snapshot=dept.templates();QVERIFY(!dept.previewSplit("ten",day.addDays(4),t).isEmpty());QCOMPARE(dept.templates(),snapshot);QVERIFY(dept.splitSeries("ten",day.addDays(4),t));const auto after=dept.occurrences(day,day.addDays(30));QCOMPARE(after.size(),10);for(int i=0;i<10;++i)QCOMPARE(after[i].identity(),before[i].identity());
@@ -136,15 +209,134 @@ private slots:
         for(int i=0;i<45;++i)QVERIFY(add(QString("Tuesday%1").arg(i),monday.addDays(1),QTime(9,30)));
         QVERIFY(add("midnight",monday,QTime(0,0)));QVERIFY(add("last-minute",monday,QTime(23,59)));auto interval=make("short interval",1,"interval");interval["start"]=QDateTime(monday,QTime(9,30)).toString(Qt::ISODate);interval["due"]=QDateTime(monday,QTime(9,45)).toString(Qt::ISODate);QVERIFY(dept.save(interval));
         QVERIFY(add("early",monday,QTime(14,5)));QVERIFY(add("middle",monday,QTime(14,30)));QVERIFY(add("late",monday,QTime(14,55)));
-        DeadlineCalendarWidget calendar(&dept);calendar.resize(1120,1000);calendar.setMonthView(false);calendar.setDate(monday);calendar.show();QTest::qWait(20);auto grid=calendar.findChild<QTableWidget*>("ddlCalendarGrid");int busy=-1;QList<int> heights;QHash<QString,int> savedTops;
-        auto inspect=[&]{for(int r=0;r<grid->rowCount();++r)for(int c=0;c<7;++c){int bottom=0,minute=-1;for(const auto &v:grid->item(r,c)->data(DeadlineCalendarWidget::EntriesRole).toList()){const auto e=v.toMap();const int top=e["top"].toInt(),height=e["height"].toInt();QVERIFY(top>=bottom);QVERIFY(e["minute"].toInt()>=minute);minute=e["minute"].toInt();QVERIFY(top+height<grid->rowHeight(r));bottom=top+height;}}};inspect();
-        for(int r=0;r<grid->rowCount();++r)for(int c=0;c<7;++c){const auto nodes=grid->item(r,c)->data(DeadlineCalendarWidget::EntriesRole).toList();if(nodes.isEmpty())continue;QCOMPARE(nodes.first().toMap()["top"].toInt(),7);for(int i=1;i<nodes.size();++i)QCOMPARE(nodes[i].toMap()["top"].toInt(),nodes[i-1].toMap()["top"].toInt()+nodes[i-1].toMap()["height"].toInt()+3);}
-        for(int r=0;r<grid->rowCount();++r){heights.append(grid->rowHeight(r));if(grid->item(r,0)->data(DeadlineCalendarWidget::RowStartRole).toInt()==540)busy=r;}QVERIFY(busy>=0);QVERIFY(grid->rowHeight(busy)>144);auto cell=grid->item(busy,0);const auto entries=cell->data(DeadlineCalendarWidget::EntriesRole).toList();const auto titles=cell->data(DeadlineCalendarWidget::TitlesRole).toStringList();QCOMPARE(entries.size(),40);QCOMPARE(grid->item(busy,1)->data(DeadlineCalendarWidget::EntriesRole).toList().size(),45);for(int i=0;i<entries.size();++i)savedTops[titles[i]+QString::number(entries[i].toMap()["minute"].toInt())]=entries[i].toMap()["top"].toInt();
-        QSignalSpy details(&calendar,&DeadlineCalendarWidget::detailRequested);for(int i:{0,20,39}){const auto e=entries[i].toMap();grid->verticalScrollBar()->setValue(grid->verticalHeader()->sectionPosition(busy)+e["top"].toInt()-80);QCoreApplication::processEvents();const auto rect=grid->visualItemRect(cell);QTest::mouseDClick(grid->viewport(),Qt::LeftButton,Qt::NoModifier,QPoint(rect.left()+35,rect.top()+e["top"].toInt()+e["height"].toInt()/2));QTRY_COMPARE(details.size(),1);QCOMPARE(qvariant_cast<TaskOccurrence>(details.takeFirst().first()).title,titles[i]);}
-        int start=-1,end=-1;for(int i=0;i<titles.size();++i)if(titles[i]=="short interval"){if(entries[i].toMap()["endpoint"].toInt()==0)start=i;else end=i;}QVERIFY(start>=0&&end>=0);const auto startNode=entries[start].toMap(),endNode=entries[end].toMap();grid->verticalScrollBar()->setValue(grid->verticalHeader()->sectionPosition(busy)+startNode["top"].toInt()-80);QCoreApplication::processEvents();const auto rect=grid->visualItemRect(cell);QTest::mouseClick(grid->viewport(),Qt::LeftButton,Qt::NoModifier,QPoint(rect.left()+35,rect.top()+startNode["top"].toInt()+startNode["height"].toInt()/2));QCOMPARE(cell->data(DeadlineCalendarWidget::HighlightTopRole).toInt(),startNode["top"].toInt()+startNode["height"].toInt()/2);QCOMPARE(cell->data(DeadlineCalendarWidget::HighlightBottomRole).toInt(),endNode["top"].toInt()+endNode["height"].toInt()/2);
-        AdvancedFilter filter;filter.keywords="late";calendar.setFilter(filter);for(int r=0;r<grid->rowCount();++r)QCOMPARE(grid->rowHeight(r),heights[r]);cell=grid->item(busy,0);const auto selected=cell->data(DeadlineCalendarWidget::EntriesRole).toList();const auto selectedTitles=cell->data(DeadlineCalendarWidget::TitlesRole).toStringList();QCOMPARE(selected.size(),8);for(int i=0;i<selected.size();++i)QCOMPARE(selected[i].toMap()["top"].toInt(),savedTops[selectedTitles[i]+QString::number(selected[i].toMap()["minute"].toInt())]);inspect();
-        calendar.setFilter({});calendar.resize(840,760);QTest::qWait(20);inspect();auto font=grid->font();font.setPointSize(font.pointSize()+6);grid->setFont(font);calendar.refresh();QVERIFY(grid->rowHeight(busy)>heights[busy]);inspect();
-        if(!qa.isEmpty()){QDir().mkpath(qa);grid->verticalScrollBar()->setValue(grid->verticalHeader()->sectionPosition(busy));calendar.grab().save(qa+"/busy-week-narrow.png");}
+        DeadlineCalendarWidget calendar(&dept);calendar.resize(1120,1000);calendar.setMonthView(false);calendar.setDate(monday);calendar.show();QTest::qWait(20);
+        auto grid=calendar.findChild<QTableWidget*>("ddlCalendarGrid");
+        // The visual role describes the same packed rectangles used for painting and hit testing.
+        const int visualsRole=DeadlineCalendarWidget::WeekVisualsRole;
+        auto inspect=[&]{
+            for(int col=0;col<7;++col){
+                QSet<int> logical,represented;QList<QRect> rectangles;
+                for(int row=0;row<24;++row){
+                    auto cell=grid->item(row,col);int minute=-1;
+                    for(const auto &value:cell->data(DeadlineCalendarWidget::EntriesRole).toList()){
+                        const auto entry=value.toMap();QVERIFY(entry["minute"].toInt()>=minute);minute=entry["minute"].toInt();
+                        QVERIFY(!logical.contains(entry["index"].toInt()));logical.insert(entry["index"].toInt());
+                    }
+                    for(const auto &value:cell->data(visualsRole).toList()){
+                        const auto visual=value.toMap();const auto rect=visual["rect"].toRect().translated(grid->visualItemRect(cell).topLeft());
+                        QVERIFY(rect.width()>=48);QVERIFY(rect.height()>=QFontMetrics(grid->font()).height());
+                        for(const auto &other:rectangles)QVERIFY(!rect.intersects(other));rectangles.append(rect);
+                        for(const auto &id:visual["indexes"].toList()){QVERIFY(!represented.contains(id.toInt()));represented.insert(id.toInt());}
+                    }
+                }
+                QCOMPARE(represented,logical);
+            }
+        };inspect();
+        auto cell=grid->item(9,0);const auto entries=cell->data(DeadlineCalendarWidget::EntriesRole).toList();
+        const auto titles=cell->data(DeadlineCalendarWidget::TitlesRole).toStringList();QCOMPARE(entries.size(),39);
+        QCOMPARE(titles.count("short interval"),1);QCOMPARE(grid->item(9,1)->data(DeadlineCalendarWidget::CountRole).toInt(),45);
+        QCOMPARE(grid->item(0,0)->data(DeadlineCalendarWidget::TitlesRole).toStringList(),QStringList{"midnight"});
+        QCOMPARE(grid->item(23,0)->data(DeadlineCalendarWidget::TitlesRole).toStringList(),QStringList{"last-minute"});
+        QCOMPARE(grid->item(10,0)->data(DeadlineCalendarWidget::CountRole).toInt(),8);
+        QCOMPARE(grid->item(14,0)->data(DeadlineCalendarWidget::TitlesRole).toStringList(),QStringList({"early","middle","late"}));
+        grid->scrollToItem(cell,QAbstractItemView::PositionAtTop);QCoreApplication::processEvents();
+        QSignalSpy details(&calendar,&DeadlineCalendarWidget::detailRequested);
+        for(int target:{0,20,38}){
+            const int id=entries[target].toMap()["index"].toInt();QVariantMap chosen;
+            for(const auto &value:cell->data(visualsRole).toList())if(value.toMap()["indexes"].toList().contains(id))chosen=value.toMap();
+            QVERIFY(!chosen.isEmpty());
+            if(chosen["indexes"].toList().size()>1)QTimer::singleShot(0,&calendar,[&]{
+                auto list=calendar.findChild<QListWidget*>("calendarOverflow");QVERIFY(list);QCOMPARE(list->count(),chosen["indexes"].toList().size());
+                for(int i=0;i<list->count();++i)if(list->item(i)->text().contains(titles[target]+" · ")){list->itemActivated(list->item(i));return;}
+                QFAIL("Selected task missing from overflow");
+            });
+            const auto point=chosen["rect"].toRect().center()+grid->visualItemRect(cell).topLeft();
+            QTest::mouseDClick(grid->viewport(),Qt::LeftButton,Qt::NoModifier,point);QTRY_COMPARE(details.size(),1);
+            QCOMPARE(qvariant_cast<TaskOccurrence>(details.takeFirst().first()).title,titles[target]);
+        }
+        AdvancedFilter filter;filter.keywords="late";calendar.setFilter(filter);
+        QCOMPARE(grid->item(9,0)->data(DeadlineCalendarWidget::CountRole).toInt(),8);
+        for(const auto &title:grid->item(9,0)->data(DeadlineCalendarWidget::TitlesRole).toStringList())QVERIFY(title.contains("late"));inspect();
+        calendar.setFilter({});calendar.resize(760,760);QTest::qWait(20);inspect();
+        auto font=grid->font();font.setPointSize(font.pointSize()+6);grid->setFont(font);calendar.refresh();inspect();
+        calendar.setMonthView(true);calendar.setMonthView(false);inspect();
+        calendar.setDate(monday.addDays(7));inspect();QCOMPARE(grid->item(9,0)->data(visualsRole).toList().size(),0);
+        calendar.setDate(monday);inspect();
+        if(!qa.isEmpty()){QDir().mkpath(qa);grid->verticalScrollBar()->setValue(grid->verticalHeader()->sectionPosition(9));calendar.grab().save(qa+"/busy-week-narrow.png");}
+    }
+    void weekDeadlinesAndIntervalsShareGeometry(){
+        if(QFile::exists("C:/Windows/Fonts/msyh.ttc"))QFontDatabase::addApplicationFont("C:/Windows/Fonts/msyh.ttc");
+        TaskRepository repo(storage.filePath("packed-week.db"));DDLDepartment dept(&repo);
+        const auto monday=day.addDays(1-day.dayOfWeek());
+        for(const auto &spec:QList<QPair<QString,QString>>{{"09:00 deadline","ddl"},{"09:30 deadline","ddl"},{"interval A","interval"},{"interval B","interval"},{"interval C","interval"}}){
+            auto task=make(spec.first,1,spec.second);const bool half=spec.first.contains("09:30");
+            task["priority"]=spec.first=="interval A"?1:0;
+            task["tags"]=spec.first=="interval A"||spec.first=="interval B"?"pair":"";
+            task["due"]=QDateTime(monday,QTime(spec.second=="interval"?10:9,half?30:0)).toString(Qt::ISODate);
+            task["start"]=QDateTime(monday,QTime(9,spec.first.endsWith("B")?15:0)).toString(Qt::ISODate);QVERIFY(dept.save(task));
+        }
+        DeadlineCalendarWidget calendar(&dept);calendar.setFont(QFont("Microsoft YaHei UI",10));calendar.setMonthView(false);calendar.setDate(monday);calendar.show();
+        auto grid=calendar.findChild<QTableWidget*>("ddlCalendarGrid");grid->setFont(QFont("Microsoft YaHei UI",10));calendar.refresh();QSignalSpy details(&calendar,&DeadlineCalendarWidget::detailRequested);
+        const auto qa=qEnvironmentVariable("ZTL_QA_DIR");
+        for(int width:{1180,760}){
+            calendar.resize(width,760);QTest::qWait(20);auto cell=grid->item(9,0);grid->scrollToItem(cell,QAbstractItemView::PositionAtTop);QCoreApplication::processEvents();
+            const auto visuals=cell->data(DeadlineCalendarWidget::WeekVisualsRole).toList();QVERIFY(!visuals.isEmpty());
+            QSet<int> ids;QList<QRect> rects;
+            for(const auto &value:visuals){
+                const auto visual=value.toMap();const auto rect=visual["rect"].toRect();QVERIFY(rect.width()>=48);
+                for(const auto &other:rects)QVERIFY(!rect.intersects(other));rects.append(rect);
+                const auto indexes=visual["indexes"].toList();for(const auto &id:indexes){QVERIFY(!ids.contains(id.toInt()));ids.insert(id.toInt());}
+                if(indexes.size()>1)QTimer::singleShot(0,&calendar,[&]{auto list=calendar.findChild<QListWidget*>("calendarOverflow");QVERIFY(list);QCOMPARE(list->count(),indexes.size());list->itemActivated(list->item(0));});
+                const auto point=rect.center()+grid->visualItemRect(cell).topLeft();
+                QTest::mouseDClick(grid->viewport(),Qt::LeftButton,Qt::NoModifier,point);QTRY_COMPARE(details.size(),1);
+                const auto logical=cell->data(DeadlineCalendarWidget::EntriesRole).toList();
+                const auto titles=cell->data(DeadlineCalendarWidget::TitlesRole).toStringList();QString expected;
+                for(int i=0;i<logical.size();++i)if(logical[i].toMap()["index"]==indexes.first())expected=titles[i];
+                QCOMPARE(qvariant_cast<TaskOccurrence>(details.first().first()).title,expected);
+                details.clear();
+            }
+            QCOMPARE(ids.size(),5);
+            if(!qa.isEmpty()){QDir().mkpath(qa);calendar.grab().save(qa+QString("/packed-week-%1.png").arg(width));}
+        }
+        AdvancedFilter single;single.starred=1;calendar.setFilter(single);
+        grid->scrollToItem(grid->item(9,0),QAbstractItemView::PositionAtTop);QCoreApplication::processEvents();
+        const auto singleVisual=grid->item(9,0)->data(DeadlineCalendarWidget::WeekVisualsRole).toList();QCOMPARE(singleVisual.size(),1);
+        const auto rect=singleVisual.first().toMap()["rect"].toRect().translated(grid->visualItemRect(grid->item(9,0)).topLeft());
+        QTest::mouseClick(grid->viewport(),Qt::LeftButton,Qt::NoModifier,rect.center());
+        QCOMPARE(grid->item(9,0)->data(DeadlineCalendarWidget::HighlightStartRole).toInt(),540);
+        QCOMPARE(grid->item(9,0)->data(DeadlineCalendarWidget::HighlightEndRole).toInt(),600);
+        QTest::mouseDClick(grid->viewport(),Qt::LeftButton,Qt::NoModifier,rect.center());QTRY_COMPARE(details.size(),1);
+        QCOMPARE(qvariant_cast<TaskOccurrence>(details.first().first()).title,QString("interval A"));
+        details.clear();
+        AdvancedFilter intervals;intervals.calendarDDL=false;intervals.tags={"pair"};calendar.resize(1180,760);calendar.setFilter(intervals);QTest::qWait(20);
+        const auto lanes=grid->item(9,0)->data(DeadlineCalendarWidget::WeekVisualsRole).toList();
+        QVERIFY2(lanes.size()==2,qPrintable(QString("Expected 2 lanes, got %1; column=%2, font=%3, clockWidth=%4").arg(lanes.size()).arg(grid->columnWidth(0)).arg(grid->font().toString()).arg(QFontMetrics(grid->font()).horizontalAdvance("00:00"))));
+        for(const auto &value:lanes){
+            const auto visual=value.toMap();QCOMPARE(visual["indexes"].toList().size(),1);
+            const auto point=visual["rect"].toRect().center()+grid->visualItemRect(grid->item(9,0)).topLeft();
+            QTest::mouseDClick(grid->viewport(),Qt::LeftButton,Qt::NoModifier,point);QTRY_COMPARE(details.size(),1);
+            const auto logical=grid->item(9,0)->data(DeadlineCalendarWidget::EntriesRole).toList();
+            const auto titles=grid->item(9,0)->data(DeadlineCalendarWidget::TitlesRole).toStringList();QString expected;
+            for(int i=0;i<logical.size();++i)if(logical[i].toMap()["index"]==visual["indexes"].toList().first())expected=titles[i];
+            QCOMPARE(qvariant_cast<TaskOccurrence>(details.takeFirst().first()).title,expected);
+        }
+        if(!qa.isEmpty())calendar.grab().save(qa+"/parallel-intervals-1180.png");
+    }
+    void calendarSemanticTextContrast(){
+        auto luminance=[](const QColor &color){
+            auto channel=[](qreal value){return value<=.04045?value/12.92:std::pow((value+.055)/1.055,2.4);};
+            return .2126*channel(color.redF())+.7152*channel(color.greenF())+.0722*channel(color.blueF());
+        };
+        for(int style:{0,1,2,3}){
+            const auto accent=UiPalette::calendarEvent(style);
+            for(qreal amount:{.12,.24}){
+                const auto background=UiPalette::tint(accent,amount);
+                const auto foreground=style==3?UiPalette::Muted:UiPalette::Text;
+                QVERIFY((luminance(foreground)+.05)/(luminance(background)+.05)>=4.5);
+            }
+        }
+        for(const auto &accent:{UiPalette::CalendarLabel,UiPalette::CalendarInterval,UiPalette::Danger,UiPalette::Muted})
+            QVERIFY((luminance(accent)+.05)/(luminance(UiPalette::Surface)+.05)>=4.5);
     }
 };
 QTEST_MAIN(CalendarRobustnessTests)

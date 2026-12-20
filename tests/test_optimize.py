@@ -174,6 +174,27 @@ def test_bad_rollback_identity_cannot_read_outside_snapshot(tmp_path):
         switch.rollback(tmp_path, Mock())
 
 
+def test_credential_migration_failure_preserves_candidate_key_and_requires_recovery(tmp_path):
+    root, candidate = prepared_switch(tmp_path)
+    database = root / 'server/data/ztl.sqlite'
+    database.unlink()
+    with sqlite3.connect(database) as db:
+        db.execute('CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT)')
+
+    def health():
+        with sqlite3.connect(database) as db:
+            db.execute("INSERT INTO meta VALUES('credential_check','encrypted-check')")
+        raise RuntimeError('unhealthy migrated candidate')
+
+    with pytest.raises(RuntimeError, match='unhealthy migrated candidate'):
+        switch.apply(root, candidate, Mock(), health)
+    assert (root / 'server/.env').read_bytes() == b'new'
+    assert (root / 'server/compose.yaml').read_bytes() == b'new'
+    assert json.loads((root / 'deployment.json').read_text())['phase'] == 'rollback-required'
+    with pytest.raises(ValueError, match='credential migration'):
+        switch.rollback(root, Mock())
+
+
 def test_date_header_epoch_is_valid_and_fallback_source_is_explicit():
     epoch = worker.message_brief(b'Date: Thu, 1 Jan 1970 00:00:00 +0000\r\n\r\n', '1', 1)
     assert epoch['date'] == 0 and epoch['dateSource'] == 'header'

@@ -10,6 +10,7 @@
 #include <QDateTime>
 #include <QFile>
 #include <QJsonDocument>
+#include <QSaveFile>
 #include <QScopedValueRollback>
 #include <QSet>
 #include <QTemporaryDir>
@@ -18,6 +19,8 @@
 #include <QUuid>
 #include <stdexcept>
 namespace {
+void upsert(QJsonArray &array, const QJsonObject &entry);
+QJsonArray withoutId(const QJsonArray &array, const QString &id);
 QJsonObject currentNote(QJsonObject entry) {
     entry.remove("category");
     if (entry["kind"].toInt() == 0) {
@@ -95,21 +98,34 @@ NoteDepartment::NoteDepartment(VaultRepository *repository, QObject *parent)
 }
 
 NoteDepartment::~NoteDepartment() { lock(); }
-bool NoteDepartment::creationReady() const { return repo->exists() && VaultCodec::ready(repo->read()); }
+bool NoteDepartment::exists() const { return repo->exists() || !readCloudVault().value("meta").toObject().isEmpty(); }
+bool NoteDepartment::creationReady() const { return (repo->exists() && VaultCodec::ready(repo->read())) || !readCloudVault().value("meta").toObject().isEmpty(); }
 QJsonArray NoteDepartment::catalog() const {
     const auto vault = repo->exists() ? repo->read() : QJsonObject();
     if (catalogVault == repo->revision() && catalogPublic == publicRepo.revision())
         return cachedCatalog;
     QJsonArray result;
+    const auto cloudItems = readCloudVault().value("items").toObject();
+    QSet<QString> secretIds;
     for (auto v : publicRepo.entries())
         if (vault["version"] != 2 || v.toObject()["kind"].toInt() != 0)
             result.append(v);
     if (vault["version"] == 2)
         for (auto value : vault["entries"].toArray()) {
             const auto e = value.toObject();
+            if (cloudItems.contains(e["id"].toString()))
+                continue;
+            secretIds.insert(e["id"].toString());
             result.append(QJsonObject{
                 {"id", e["id"]}, {"kind", 0}, {"title", e["title"]}, {"createdAt", e["createdAt"]}});
         }
+    for (auto it = cloudItems.begin(); it != cloudItems.end(); ++it) {
+        const auto item = it.value().toObject();
+        if (item["deleted"].toBool() || secretIds.contains(it.key()))
+            continue;
+        result.append(QJsonObject{{"id", item["id"]}, {"kind", 0}, {"title", item["title"]},
+                                  {"createdAt", QDateTime::fromSecsSinceEpoch(item["createdAt"].toInteger(), QTimeZone::UTC).toString(Qt::ISODateWithMs)}});
+    }
     cachedCatalog = result;
     catalogIndex.clear();
     for (auto v : result)
@@ -158,6 +174,7 @@ bool NoteDepartment::create(const QString &password) {
         privateKey = priv;
         sessionVault = vault;
         items = {};
+        syncCloudVaultWithMaster(key, QByteArray::fromBase64(vault["salt"].toString().toLatin1()));
         message.clear();
         emit changed();
         return true;
@@ -271,48 +288,347 @@ bool NoteDepartment::migrateLegacy(const QJsonObject &env, const QString &passwo
         return false;
     }
 }
+bool NoteDepartment::fetchCloudCipher(const QString &id, QJsonObject *item) {
+    auto state = readCloudVault();
+    const auto expected = state["items"].toObject().value(id).toObject();
+    if (expected.isEmpty() || expected["deleted"].toBool()) {
+        message = "秘密已被删除，请刷新列表";
+        return false;
+    }
+    if (!cipherFetcher || expected["dirty"].toBool()) {
+        *item = expected;
+        if (!item->value("cipher").isObject()) {
+            message = "此秘密尚未缓存，请连接云端后查看";
+            return false;
+        }
+        return true;
+    }
+    const auto generation = cryptoGeneration;
+    QJsonObject received;
+    if (!cipherFetcher(id, &received, &message))
+        return false;
+    state = readCloudVault();
+    const auto current = state["items"].toObject().value(id).toObject();
+    if (generation != cryptoGeneration || current != expected || received["id"] != id ||
+        received["rev"] != expected["rev"] || received["title"] != expected["title"] ||
+        !received["cipher"].isObject()) {
+        message = "秘密版本已改变或操作已取消，请刷新后重试";
+        return false;
+    }
+    received["dirty"] = false;
+    received["deleted"] = false;
+    auto cloudItems = state["items"].toObject();
+    cloudItems[id] = received;
+    state["items"] = cloudItems;
+    if (!writeCloudVault(state)) {
+        message = "秘密密文缓存写入失败";
+        return false;
+    }
+    *item = received;
+    return true;
+}
+
+bool NoteDepartment::completeCloudCiphertexts() {
+    const auto cloudItems = readCloudVault()["items"].toObject();
+    for (auto it = cloudItems.begin(); it != cloudItems.end(); ++it) {
+        const auto item = it.value().toObject();
+        if (!item["deleted"].toBool() && !item["cipher"].isObject()) {
+            QJsonObject fetched;
+            if (!fetchCloudCipher(it.key(), &fetched))
+                return false;
+        }
+    }
+    return true;
+}
+
+bool NoteDepartment::unlockSecretSession(const QString &password) {
+    if (hasSecretSession()) {
+        sessionPaused = false;
+        return true;
+    }
+    if (cryptoBusy) {
+        message = "加密操作正在执行";
+        return false;
+    }
+    const auto vault = repo->exists() ? repo->read() : QJsonObject();
+    if (vault["version"] == 1) {
+        // Legacy conversion validates the original document before replacing it.
+        if (!unlock(password))
+            return false;
+        items = {};
+        singleItemSession = true;
+        sessionPaused = false;
+        emit changed();
+        return true;
+    }
+    QScopedValueRollback<bool> work(cryptoBusy, true);
+    const auto generation = cryptoGeneration;
+    const auto cloud = readCloudVault();
+    const auto meta = cloud["meta"].toObject();
+    QByteArray master, priv;
+    QString failure;
+    QJsonObject replacement = vault;
+    bool cancelled = false, ok = false;
+    try {
+        ok = CryptoJob::run([&] {
+            if (!meta.isEmpty()) {
+                const auto salt = QByteArray::fromBase64(meta["salt"].toString().toLatin1());
+                if (salt.size() != 16 || meta["kdf"] != "PBKDF2-SHA256-600000")
+                    return false;
+                master = CryptoTool::derive(password, salt);
+                bool verified = false;
+                auto plain = CryptoTool::decrypt(meta["verifier"].toObject(), master, &verified);
+                const auto info = QJsonDocument::fromJson(plain).object();
+                CryptoTool::wipe(plain);
+                if (!verified || info["magic"] != "ZTL-VAULT-V3" || info["salt"] != meta["salt"])
+                    return false;
+                if (!VaultCodec::ready(vault) || vault["salt"] != meta["salt"]) {
+                    if (!pendingDrafts.isEmpty() || !vault["drafts"].toArray().isEmpty()) {
+                        failure = "本地有恢复草稿，请先备份并处理云端主密码冲突";
+                        return false;
+                    }
+                    const auto cloudItems = cloud["items"].toObject();
+                    for (auto value : vault["entries"].toArray()) {
+                        const auto local = value.toObject();
+                        const auto remote = cloudItems.value(local["id"].toString()).toObject();
+                        if (remote.isEmpty() || remote["dirty"].toBool() || remote["rev"].toInt() <= 0) {
+                            failure = "云端主密码已改变，本地尚有未同步秘密，请先保留备份并处理同步冲突";
+                            return false;
+                        }
+                    }
+                    replacement = VaultCodec::createWithSalt(password, salt, {}, &master, &priv);
+                    return true;
+                }
+            }
+            return VaultCodec::unlockIdentity(vault, password, &master, &priv, &failure);
+        }, &cancelled);
+    } catch (...) {
+        ok = false;
+    }
+    if (cancelled || generation != cryptoGeneration || readCloudVault()["meta"] != meta ||
+        (repo->exists() ? repo->read() : QJsonObject()) != vault)
+        ok = false;
+    if (ok && replacement != vault) {
+        if (repo->exists() && !repo->backup(repo->path() + ".before-cloud-rekey"))
+            ok = false;
+        if (ok)
+            ok = repo->write(replacement);
+    }
+    if (ok) {
+        key = master;
+        privateKey = priv;
+        sessionVault = replacement;
+        items = {};
+        singleItemSession = true;
+        sessionPaused = false;
+        message.clear();
+        emit changed();
+    } else {
+        lock();
+        message = failure.isEmpty() ? "密码错误、密库已改变或密文损坏，请重新验证" : failure;
+    }
+    CryptoTool::wipe(master);
+    CryptoTool::wipe(priv);
+    return ok;
+}
+
+bool NoteDepartment::openSecret(const QString &id) {
+    if (!hasSecretSession()) {
+        message = "请先验证主密码";
+        return false;
+    }
+    items = {};
+    unlockedIndex.clear();
+    sessionPaused = false;
+    const auto generation = cryptoGeneration;
+    auto vault = repo->read();
+    const auto cloud = readCloudVault()["items"].toObject().value(id).toObject();
+    QJsonObject decoded;
+    try {
+        if (cloud["deleted"].toBool())
+            throw std::runtime_error("deleted");
+        if (!cloud.isEmpty() && !cloud["deleted"].toBool()) {
+            QJsonObject fetched;
+            if (!fetchCloudCipher(id, &fetched))
+                throw std::runtime_error("fetch");
+            if (generation != cryptoGeneration || !hasSecretSession() || repo->read() != vault)
+                throw std::runtime_error("cancelled");
+            bool ok = false;
+            auto plain = CryptoTool::decrypt(fetched["cipher"].toObject(), key, &ok);
+            const auto doc = QJsonDocument::fromJson(plain);
+            CryptoTool::wipe(plain);
+            decoded = doc.object();
+            if (!ok || !doc.isObject() || decoded["id"] != id || decoded["kind"] != 0 ||
+                decoded["title"] != fetched["title"])
+                throw std::runtime_error("cipher");
+            auto sealed = vault["entries"].toArray();
+            bool replaced = false;
+            const auto record = VaultCodec::seal(vault, decoded);
+            for (int i = 0; i < sealed.size(); ++i)
+                if (sealed[i].toObject()["id"] == id) { sealed[i] = record; replaced = true; break; }
+            if (!replaced)
+                sealed.append(record);
+            vault["entries"] = sealed;
+            if (!repo->write(vault))
+                throw std::runtime_error("cache");
+            sessionVault = vault;
+        } else {
+            for (auto value : vault["entries"].toArray())
+                if (value.toObject()["id"] == id) {
+                    decoded = VaultCodec::unseal(vault, value.toObject(), privateKey);
+                    break;
+                }
+        }
+        if (generation != cryptoGeneration || !hasSecretSession() || decoded.isEmpty())
+            throw std::runtime_error("cancelled");
+        items = {decoded};
+        message.clear();
+        emit changed();
+        return true;
+    } catch (...) {
+        const auto failure = message;
+        lock();
+        message = failure.isEmpty() ? "秘密解密失败或条目已改变，请刷新后重试" : failure;
+        return false;
+    }
+}
+
+void NoteDepartment::closeSecret() {
+    items = {};
+    unlockedIndex.clear();
+    sessionPaused = true;
+    emit changed();
+}
+
 bool NoteDepartment::unlock(const QString &password) {
-    if (unlocked())
+    if (!readCloudVault()["conflicts"].toObject().isEmpty()) {
+        message = "请先在设置中处理秘密同步冲突，再执行全库维护";
+        return false;
+    }
+    if (unlocked() && !singleItemSession)
         return true;
     if (cryptoBusy) {
         message = "加密操作正在执行";
         return false;
     }
+    if (hasSecretSession())
+        lock();
     QScopedValueRollback<bool> work(cryptoBusy, true);
+    if (!completeCloudCiphertexts())
+        return false;
     const auto generation = cryptoGeneration;
-    const auto vault = repo->read();
-    bool ok = false;
-    if (vault["version"] == 1)
-        ok = migrateLegacy(vault, password);
-    else {
-        QJsonArray decoded;
-        QByteArray master, priv;
-        QString failure;
-        bool cancelled = false;
-        try {
-            ok = CryptoJob::run(
-                [&] { return VaultCodec::open(vault, password, &decoded, &master, &priv, &failure); },
-                &cancelled);
-        } catch (...) {
-            failure = "密库解锁计算失败";
+    const auto vault = repo->exists() ? repo->read() : QJsonObject();
+    if (vault["version"] == 1) {
+        const bool migrated = migrateLegacy(vault, password);
+        if (migrated) {
+            sessionVault = repo->read();
+            syncCloudVaultWithMaster(key, QByteArray::fromBase64(sessionVault["salt"].toString().toLatin1()));
+            emit changed();
         }
-        if (cancelled || generation != cryptoGeneration || repo->read() != vault) {
+        return migrated;
+    }
+    const auto cloud = readCloudVault();
+    const auto meta = cloud["meta"].toObject();
+    const auto cloudItems = cloud["items"].toObject();
+    QJsonObject replacement = vault;
+    QJsonArray decoded;
+    QByteArray master, priv;
+    QString failure;
+    bool cancelled = false, ok = false;
+    try {
+        ok = CryptoJob::run([&] {
+            QByteArray salt;
+            if (!meta.isEmpty()) {
+                salt = QByteArray::fromBase64(meta["salt"].toString().toLatin1());
+                if (salt.size() != 16 || meta["kdf"] != "PBKDF2-SHA256-600000")
+                    return false;
+                master = CryptoTool::derive(password, salt);
+                bool verified = false;
+                auto plain = CryptoTool::decrypt(meta["verifier"].toObject(), master, &verified);
+                const auto info = QJsonDocument::fromJson(plain).object();
+                CryptoTool::wipe(plain);
+                if (!verified || info["magic"] != "ZTL-VAULT-V3" || info["salt"] != meta["salt"])
+                    return false;
+            }
+            const bool replaceIdentity = vault.isEmpty() || (!meta.isEmpty() && vault["salt"] != meta["salt"]);
+            if (replaceIdentity && !vault.isEmpty()) {
+                if (!pendingDrafts.isEmpty() || !vault["drafts"].toArray().isEmpty())
+                    return false;
+                for (auto value : vault["entries"].toArray()) {
+                    const auto remote = cloudItems.value(value.toObject()["id"].toString()).toObject();
+                    if (remote.isEmpty() || remote["dirty"].toBool() || remote["rev"].toInt() <= 0) {
+                        failure = "云端主密码已改变，本地尚有未同步秘密，请保留备份后处理冲突";
+                        return false;
+                    }
+                }
+            }
+            if (!replaceIdentity && !VaultCodec::open(vault, password, &decoded, &master, &priv, &failure))
+                return false;
+            if (replaceIdentity && meta.isEmpty())
+                return false;
+            for (auto it = cloudItems.begin(); it != cloudItems.end(); ++it) {
+                const auto item = it.value().toObject();
+                if (item["deleted"].toBool()) {
+                    decoded = withoutId(decoded, it.key());
+                    continue;
+                }
+                bool valid = false;
+                auto plain = CryptoTool::decrypt(item["cipher"].toObject(), master, &valid);
+                const auto doc = QJsonDocument::fromJson(plain);
+                CryptoTool::wipe(plain);
+                const auto entry = doc.object();
+                if (!valid || !doc.isObject() || entry["id"] != it.key() || entry["kind"] != 0 ||
+                    entry["title"] != item["title"])
+                    return false;
+                upsert(decoded, entry);
+            }
+            if (replaceIdentity)
+                replacement = VaultCodec::createWithSalt(password, salt, decoded, &master, &priv);
+            else {
+                auto sealed = vault["entries"].toArray();
+                for (auto it = cloudItems.begin(); it != cloudItems.end(); ++it) {
+                    sealed = withoutId(sealed, it.key());
+                    if (it.value().toObject()["deleted"].toBool())
+                        continue;
+                    for (auto value : decoded)
+                        if (value.toObject()["id"] == it.key()) {
+                            sealed.append(VaultCodec::seal(vault, value.toObject()));
+                            break;
+                        }
+                }
+                replacement["entries"] = sealed;
+            }
+            return true;
+        }, &cancelled);
+    } catch (...) {
+        ok = false;
+    }
+    if (cancelled || generation != cryptoGeneration || readCloudVault() != cloud ||
+        (repo->exists() ? repo->read() : QJsonObject()) != vault)
+        ok = false;
+    if (ok && replacement != vault) {
+        if (!vault.isEmpty() && replacement["vaultId"] != vault["vaultId"] &&
+            !repo->backup(repo->path() + ".before-cloud-rekey"))
             ok = false;
-            failure = "操作已取消或密库已改变，请重新验证";
-        }
-        if (ok) {
-            items = decoded;
-            key = master;
-            privateKey = priv;
-        }
-        CryptoTool::wipe(master);
-        CryptoTool::wipe(priv);
-        message = failure;
+        if (ok)
+            ok = repo->write(replacement);
     }
     if (ok) {
-        sessionVault = vault["version"] == 1 ? repo->read() : vault;
+        key = master;
+        privateKey = priv;
+        items = decoded;
+        singleItemSession = false;
+        sessionPaused = false;
+        sessionVault = replacement;
+        syncCloudVaultWithMaster(key, QByteArray::fromBase64(replacement["salt"].toString().toLatin1()));
+        message.clear();
         emit changed();
+    } else {
+        lock();
+        message = failure.isEmpty() ? "密码错误、密库已改变或密文损坏，请重新验证" : failure;
     }
+    CryptoTool::wipe(master);
+    CryptoTool::wipe(priv);
     return ok;
 }
 void NoteDepartment::lock(bool clearClipboard) {
@@ -325,6 +641,8 @@ void NoteDepartment::lock(bool clearClipboard) {
     if (!pendingDrafts.isEmpty())
         flushDrafts();
     items = {};
+    sessionPaused = false;
+    singleItemSession = false;
     CryptoTool::wipe(key);
     CryptoTool::wipe(privateKey);
     auto clipboard = QApplication::clipboard();
@@ -496,6 +814,10 @@ bool NoteDepartment::save(QJsonObject e) {
             message = BookmarkTarget::validate(e);
             if (!message.isEmpty())
                 return false;
+            if (e["targetType"].toString() == "website")
+                e.remove("desktopOnly");
+            else
+                e["desktopOnly"] = true;
             e.remove("body");
         }
     }
@@ -542,8 +864,13 @@ bool NoteDepartment::save(QJsonObject e) {
             }
             pendingDrafts.remove(e["id"].toString());
             sessionVault = vault;
-            if (unlocked())
-                upsert(items, e);
+            if (unlocked()) {
+                if (singleItemSession)
+                    items = {e};
+                else
+                    upsert(items, e);
+                syncCloudVaultWithMaster(key, QByteArray::fromBase64(vault["salt"].toString().toLatin1()));
+            }
         } catch (...) {
             message = "秘密加密保存失败，原文件保持不变";
             return false;
@@ -590,6 +917,7 @@ bool NoteDepartment::remove(const QString &id) {
         pendingDrafts.remove(id);
         sessionVault = vault;
         items = withoutId(items, id);
+        removeCloudVaultItem(id);
     } else {
         QJsonArray next;
         for (auto v : publicRepo.entries())
@@ -605,6 +933,10 @@ bool NoteDepartment::remove(const QString &id) {
     return true;
 }
 bool NoteDepartment::backup(const QString &path) {
+    if (singleItemSession || (!unlocked() && !readCloudVault()["items"].toObject().isEmpty())) {
+        message = "请先完整验证主密码并下载全部秘密，再备份密库";
+        return false;
+    }
     if (!flushDrafts())
         return false;
     if (!repo->backup(path)) {
@@ -621,9 +953,15 @@ bool NoteDepartment::restore(const QString &path, const QString &password) {
     QScopedValueRollback<bool> work(cryptoBusy, true);
     const auto generation = cryptoGeneration;
     const auto baseline = repo->exists() ? repo->read() : QJsonObject();
+    const auto cloudBaseline = readCloudVault();
     VaultRepository source(path);
-    const auto env = source.read();
+    const auto document = source.read();
+    const auto env = document["vault"].isObject() ? document["vault"].toObject() : document;
     QByteArray master, priv;
+    const auto wipeKeys = qScopeGuard([&] {
+        CryptoTool::wipe(master);
+        CryptoTool::wipe(priv);
+    });
     QJsonArray records;
     QString failure;
     QJsonObject replacement = env;
@@ -678,8 +1016,24 @@ bool NoteDepartment::restore(const QString &path, const QString &password) {
         message = "备份格式不兼容";
         return false;
     }
-    CryptoTool::wipe(master);
-    CryptoTool::wipe(priv);
+    if (readCloudVault() != cloudBaseline || !cloudBaseline["conflicts"].toObject().isEmpty()) {
+        message = "云端密库已改变或存在冲突，请处理后重新恢复";
+        return false;
+    }
+    const bool rekey = !cloudBaseline["meta"].toObject().isEmpty() &&
+        cloudBaseline["meta"].toObject()["salt"] != replacement["salt"];
+    if (rekey) {
+        QSet<QString> restoredIds;
+        for (auto value : records)
+            restoredIds.insert(value.toObject()["id"].toString());
+        const auto cloudItems = cloudBaseline["items"].toObject();
+        for (auto it = cloudItems.begin(); it != cloudItems.end(); ++it) {
+            if (!it.value().toObject()["deleted"].toBool() && !restoredIds.contains(it.key())) {
+                message = "备份主密码与当前密库不同，且缺少云端条目，请在独立密库中恢复以保留双方数据";
+                return false;
+            }
+        }
+    }
     lock();
     if (!flushDrafts())
         return false;
@@ -692,9 +1046,16 @@ bool NoteDepartment::restore(const QString &path, const QString &password) {
         return false;
     }
     pendingDrafts.clear();
-    sessionVault = {};
-    cryptoBusy = false;
-    return unlock(password);
+    key = master;
+    privateKey = priv;
+    items = records;
+    sessionVault = replacement;
+    singleItemSession = false;
+    sessionPaused = false;
+    syncCloudVaultWithMaster(key, QByteArray::fromBase64(replacement["salt"].toString().toLatin1()), rekey);
+    message.clear();
+    emit changed();
+    return true;
 }
 bool NoteDepartment::changePassword(const QString &password) {
     if (cryptoBusy) {
@@ -703,7 +1064,7 @@ bool NoteDepartment::changePassword(const QString &password) {
     }
     QScopedValueRollback<bool> work(cryptoBusy, true);
     const auto generation = cryptoGeneration;
-    if (!unlocked() || password.size() < 10) {
+    if (!unlocked() || singleItemSession || password.size() < 10) {
         message = "先验证主密码，新密码至少 10 个字符";
         return false;
     }
@@ -729,6 +1090,7 @@ bool NoteDepartment::changePassword(const QString &password) {
         CryptoTool::wipe(key);
         key = master;
         sessionVault = vault;
+        syncCloudVaultWithMaster(key, QByteArray::fromBase64(vault["salt"].toString().toLatin1()), true);
         message.clear();
         return true;
     } catch (...) {
@@ -779,9 +1141,13 @@ bool NoteDepartment::reorder(int kind, const QStringList &ids) {
 QJsonArray NoteDepartment::cloudEntries() const {
     QJsonArray result;
     for (auto value : publicRepo.entries()) {
-        const auto e = value.toObject();
+        auto e = value.toObject();
         if (e["kind"] == 2 || (e["kind"] == 1 && e["targetType"] == "website"))
             result.append(e);
+        else if (e["kind"] == 1 && (e["targetType"] == "file" || e["targetType"] == "folder")) {
+            e["desktopOnly"] = true;
+            result.append(e);
+        }
     }
     return result;
 }
@@ -790,11 +1156,6 @@ bool NoteDepartment::applyCloudOrder(int kind, const QStringList &ids) {
         return false;
     QStringList merged = ids;
     merged.removeDuplicates();
-    for (const auto &id : publicRepo.order(kind)) {
-        auto e = entry(id);
-        if (e["kind"] == 1 && e["targetType"] != "website" && !merged.contains(id))
-            merged.append(id);
-    }
     if (!publicRepo.saveOrder(kind, merged)) {
         message = publicRepo.error();
         return false;
@@ -804,12 +1165,18 @@ bool NoteDepartment::applyCloudOrder(int kind, const QStringList &ids) {
 }
 bool NoteDepartment::applyCloudEntry(const QString &id, const QJsonObject &entry, bool deleted) {
     const auto old = this->entry(id);
-    if (!old.isEmpty() && !(old["kind"] == 2 || (old["kind"] == 1 && old["targetType"] == "website"))) {
-        message = "同步 ID 与本地秘密或文件书签冲突";
+    const bool validOld = old["kind"] == 2 ||
+                          (old["kind"] == 1 && (old["targetType"] == "website" || old["desktopOnly"].toBool()));
+    if (!old.isEmpty() && !validOld) {
+        message = "同步 ID 与本地秘密冲突";
         return false;
     }
-    if (!deleted && (entry["id"] != id ||
-                     !(entry["kind"] == 2 || (entry["kind"] == 1 && entry["targetType"] == "website")))) {
+    const bool validEntry =
+        entry["kind"] == 2 ||
+        (entry["kind"] == 1 &&
+         (entry["targetType"] == "website" ||
+          ((entry["targetType"] == "file" || entry["targetType"] == "folder") && entry["desktopOnly"].toBool())));
+    if (!deleted && (entry["id"] != id || !validEntry)) {
         message = "云端纸条类型无效";
         return false;
     }
@@ -830,5 +1197,422 @@ bool NoteDepartment::applyCloudEntry(const QString &id, const QJsonObject &entry
         return false;
     }
     emit changed();
+    return true;
+}
+
+QJsonObject NoteDepartment::readCloudVault() const {
+    QFile f(repo->path() + ".cloud.json");
+    if (!f.open(QIODevice::ReadOnly))
+        return {};
+    QJsonParseError err;
+    const auto doc = QJsonDocument::fromJson(f.readAll(), &err);
+    return err.error == QJsonParseError::NoError && doc.isObject() ? doc.object() : QJsonObject();
+}
+
+bool NoteDepartment::writeCloudVault(const QJsonObject &state) const {
+    QSaveFile f(repo->path() + ".cloud.json");
+    const auto bytes = QJsonDocument(state).toJson(QJsonDocument::Compact);
+    return f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size() && f.commit();
+}
+
+void NoteDepartment::syncCloudVaultWithMaster(const QByteArray &masterKey, const QByteArray &salt, bool markRekey) {
+    if (masterKey.size() != 32 || salt.size() != 16)
+        return;
+    auto state = readCloudVault();
+    auto meta = state.value("meta").toObject();
+    const auto saltB64 = QString::fromLatin1(salt.toBase64());
+    if (meta.isEmpty() || meta["salt"].toString() != saltB64 || markRekey) {
+        const auto verifierPlain =
+            QJsonDocument(QJsonObject{{"magic", "ZTL-VAULT-V3"}, {"salt", saltB64}}).toJson(QJsonDocument::Compact);
+        meta["kdf"] = "PBKDF2-SHA256-600000";
+        meta["salt"] = saltB64;
+        meta["verifier"] = CryptoTool::encrypt(verifierPlain, masterKey);
+        meta["rev"] = meta.value("rev").toInt(0);
+        meta["dirty"] = true;
+        if (markRekey)
+            meta["rekey"] = true;
+    }
+    auto cloudItems = state.value("items").toObject();
+    QSet<QString> localIds;
+    bool localVaultDirty = false;
+    auto localVault = repo->exists() ? repo->read() : QJsonObject();
+    auto localSealed = localVault["entries"].toArray();
+    for (const auto &v : items) {
+        const auto e = v.toObject();
+        const auto id = e["id"].toString();
+        localIds.insert(id);
+        const auto existing = cloudItems.value(id).toObject();
+        const bool sameTitle = existing["title"].toString() == e["title"].toString();
+        bool bodyMatches = false;
+        if (!existing.isEmpty() && !existing["deleted"].toBool() && sameTitle && !markRekey) {
+            bool ok = false;
+            auto plain = CryptoTool::decrypt(existing["cipher"].toObject(), masterKey, &ok);
+            const auto dec = QJsonDocument::fromJson(plain).object();
+            CryptoTool::wipe(plain);
+            if (ok && dec["body"].toString() == e["body"].toString())
+                bodyMatches = true;
+        }
+        if (!bodyMatches) {
+            auto plain = QJsonDocument(QJsonObject{{"id", id},
+                                                   {"kind", 0},
+                                                   {"title", e["title"]},
+                                                   {"body", e["body"]},
+                                                   {"createdAt", e["createdAt"]}})
+                             .toJson(QJsonDocument::Compact);
+            QJsonObject item{
+                {"id", id},
+                {"title", e["title"]},
+                {"cipher", CryptoTool::encrypt(plain, masterKey)},
+                {"createdAt", QDateTime::fromString(e["createdAt"].toString(), Qt::ISODateWithMs).toSecsSinceEpoch()},
+                {"rev", existing.value("rev").toInt(0)},
+                {"dirty", true},
+                {"deleted", false}};
+            CryptoTool::wipe(plain);
+            cloudItems[id] = item;
+        }
+    }
+    for (auto it = cloudItems.begin(); it != cloudItems.end(); ++it) {
+        const auto item = it.value().toObject();
+        if (singleItemSession || item["deleted"].toBool() || localIds.contains(it.key()))
+            continue;
+        bool ok = false;
+        auto plain = CryptoTool::decrypt(item["cipher"].toObject(), masterKey, &ok);
+        const auto dec = QJsonDocument::fromJson(plain).object();
+        CryptoTool::wipe(plain);
+        if (ok && !dec.isEmpty() && VaultCodec::ready(localVault)) {
+            upsert(items, dec);
+            upsert(localSealed, VaultCodec::seal(localVault, dec));
+            localVaultDirty = true;
+        }
+    }
+    if (localVaultDirty) {
+        localVault["entries"] = localSealed;
+        if (repo->write(localVault))
+            sessionVault = localVault;
+    }
+    state["meta"] = meta;
+    state["items"] = cloudItems;
+    if (writeCloudVault(state))
+        emit cloudVaultChanged();
+}
+
+void NoteDepartment::removeCloudVaultItem(const QString &id) {
+    auto state = readCloudVault();
+    auto cloudItems = state.value("items").toObject();
+    if (!cloudItems.contains(id))
+        return;
+    auto item = cloudItems.value(id).toObject();
+    if (item.value("rev").toInt(0) == 0)
+        cloudItems.remove(id);
+    else {
+        item["deleted"] = true;
+        item["dirty"] = true;
+        cloudItems[id] = item;
+    }
+    state["items"] = cloudItems;
+    if (writeCloudVault(state))
+        emit cloudVaultChanged();
+}
+
+QJsonObject NoteDepartment::cloudVaultState() const { return readCloudVault(); }
+
+bool NoteDepartment::applyRemoteVault(const QJsonObject &remoteVault) {
+    auto state = readCloudVault();
+    if (unlocked() || hasSecretSession()) {
+        const auto currentMeta = state["meta"].toObject();
+        bool changedMeta = !currentMeta["dirty"].toBool() &&
+            currentMeta["salt"] != remoteVault["meta"].toObject()["salt"];
+        const auto before = state["items"].toObject();
+        QJsonObject incoming;
+        for (auto value : remoteVault["items"].toArray()) {
+            const auto item = value.toObject();
+            incoming[item["id"].toString()] = item;
+        }
+        for (auto value : items) {
+            const auto id = value.toObject()["id"].toString();
+            changedMeta = changedMeta || (!before[id].toObject()["dirty"].toBool() &&
+                before[id].toObject()["rev"] != incoming[id].toObject()["rev"]);
+        }
+        if (changedMeta) {
+            lock();
+            state = readCloudVault();
+        }
+    }
+    auto localMeta = state.value("meta").toObject();
+    const auto remoteMeta = remoteVault.value("meta").toObject();
+    auto conflicts = state["conflicts"].toObject();
+    bool dirtyItems = false;
+    for (auto value : state["items"].toObject())
+        dirtyItems = dirtyItems || value.toObject()["dirty"].toBool();
+    const bool identityConflict = !localMeta.isEmpty() && !remoteMeta.isEmpty() &&
+        localMeta["salt"] != remoteMeta["salt"] &&
+        ((localMeta["dirty"].toBool() && localMeta["rev"] != remoteMeta["rev"]) ||
+         (!localMeta["dirty"].toBool() && dirtyItems));
+    if (identityConflict) {
+        conflicts["$meta"] = QJsonObject{{"catalog", remoteVault}};
+        state["conflicts"] = conflicts;
+        return writeCloudVault(state);
+    }
+    if (localMeta["dirty"].toBool() && remoteMeta["rev"].toInt() != localMeta["rev"].toInt())
+        conflicts["$meta"] = QJsonObject{{"catalog", remoteVault}};
+    if (!remoteMeta.isEmpty() && !localMeta.value("dirty").toBool()) {
+        localMeta = remoteMeta;
+        localMeta["dirty"] = false;
+        localMeta["rekey"] = false;
+        state["meta"] = localMeta;
+    }
+    auto localItems = state.value("items").toObject();
+    QSet<QString> remoteIds;
+    for (const auto &v : remoteVault.value("items").toArray()) {
+        const auto r = v.toObject();
+        const auto id = r["id"].toString();
+        remoteIds.insert(id);
+        const auto cur = localItems.value(id).toObject();
+        if (cur.value("dirty").toBool()) {
+            if (cur["rev"].toInt() != r["rev"].toInt())
+                conflicts[id] = QJsonObject{{"remote", r}};
+            continue;
+        }
+        QJsonObject merged = r;
+        if (!r.contains("cipher") && cur["rev"] == r["rev"] && cur.contains("cipher"))
+            merged["cipher"] = cur["cipher"];
+        merged["dirty"] = false;
+        merged["deleted"] = false;
+        localItems[id] = merged;
+    }
+    QSet<QString> removedIds;
+    for (auto it = localItems.begin(); it != localItems.end();) {
+        const auto cur = it.value().toObject();
+        if (cur["dirty"].toBool() && !cur["deleted"].toBool() &&
+            cur["rev"].toInt() > 0 && !remoteIds.contains(it.key()))
+            conflicts[it.key()] = QJsonObject{{"remote", QJsonObject{{"id", it.key()}, {"deleted", true}, {"rev", 0}}}};
+        if (!cur.value("dirty").toBool() && !remoteIds.contains(it.key()) && cur.value("rev").toInt(0) > 0) {
+            removedIds.insert(it.key());
+            it = localItems.erase(it);
+        } else
+            ++it;
+    }
+    state["items"] = localItems;
+    state["conflicts"] = conflicts;
+    if (!removedIds.isEmpty() && repo->exists()) {
+        auto vault = repo->read();
+        auto sealed = vault["entries"].toArray();
+        for (const auto &id : removedIds)
+            sealed = withoutId(sealed, id);
+        vault["entries"] = sealed;
+        if (!repo->write(vault)) {
+            message = repo->error();
+            return false;
+        }
+        for (const auto &id : removedIds)
+            items = withoutId(items, id);
+    }
+    const bool saved = writeCloudVault(state);
+    if (saved) {
+        catalogVault = ~quint64(0);
+        emit changed();
+    }
+    return saved;
+}
+
+bool NoteDepartment::resolveVaultConflict(const QString &id, bool keepLocal, QString *archivePath) {
+    auto state = readCloudVault();
+    auto conflicts = state["conflicts"].toObject();
+    if (!conflicts.contains(id) || (id == "$meta" && keepLocal)) {
+        message = "请先同步目录，主密码冲突需保留备份后采用云端版本";
+        return false;
+    }
+    if (!flushDrafts())
+        return false;
+    if (keepLocal) {
+        auto conflict = conflicts[id].toObject();
+        auto remote = conflict["remote"].toObject();
+        if (!remote["deleted"].toBool() && !remote["cipher"].isObject()) {
+            QJsonObject fetched;
+            if (!cipherFetcher || !cipherFetcher(id, &fetched, &message) ||
+                fetched["id"] != id || fetched["rev"] != remote["rev"] ||
+                fetched["title"] != remote["title"] || !fetched["cipher"].isObject() ||
+                readCloudVault() != state) {
+                message = "无法备份当前云端密文，请同步目录后重新处理冲突";
+                return false;
+            }
+            conflict["remote"] = fetched;
+            conflicts[id] = conflict;
+            state["conflicts"] = conflicts;
+        }
+    }
+    const auto archive = repo->path() + ".conflict-" + QUuid::createUuid().toString(QUuid::WithoutBraces);
+    QSaveFile file(archive);
+    const auto bytes = QJsonDocument(QJsonObject{{"vault", repo->read()}, {"cloud", state}}).toJson();
+    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit()) {
+        message = "冲突备份保存失败，双方版本均已保留";
+        return false;
+    }
+    if (archivePath)
+        *archivePath = archive;
+    lock();
+    auto localItems = state["items"].toObject();
+    if (id == "$meta") {
+        const auto catalog = conflicts[id].toObject()["catalog"].toObject();
+        if (!repo->write(QJsonObject())) {
+            message = repo->error();
+            return false;
+        }
+        state["meta"] = catalog["meta"];
+        localItems = {};
+        for (auto value : catalog["items"].toArray()) {
+            const auto item = value.toObject();
+            localItems[item["id"].toString()] = item;
+        }
+        conflicts = {};
+    } else {
+        const auto remote = conflicts[id].toObject()["remote"].toObject();
+        if (keepLocal) {
+            auto local = localItems[id].toObject();
+            local["rev"] = remote["rev"].toInt();
+            local["dirty"] = true;
+            localItems[id] = local;
+        } else {
+            auto vault = repo->read();
+            vault["entries"] = withoutId(vault["entries"].toArray(), id);
+            vault["drafts"] = withoutId(vault["drafts"].toArray(), id);
+            if (!repo->write(vault)) {
+                message = repo->error();
+                return false;
+            }
+            if (remote["deleted"].toBool())
+                localItems.remove(id);
+            else {
+                auto clean = remote;
+                clean["dirty"] = false;
+                localItems[id] = clean;
+            }
+        }
+        conflicts.remove(id);
+    }
+    state["items"] = localItems;
+    state["conflicts"] = conflicts;
+    if (!writeCloudVault(state)) {
+        message = "冲突状态保存失败，请保留备份文件并重新处理";
+        return false;
+    }
+    catalogVault = ~quint64(0);
+    emit changed();
+    emit cloudVaultChanged();
+    return true;
+}
+
+void NoteDepartment::markCloudVaultMetaSynced(int rev, const QJsonObject &sentState) {
+    auto state = readCloudVault();
+    auto meta = state.value("meta").toObject();
+    const auto sentMeta = sentState.value("meta").toObject();
+    const bool matchesSentMeta = sentMeta.isEmpty() || meta == sentMeta;
+    const bool wasRekey = sentMeta.isEmpty() ? meta.value("rekey").toBool()
+                                             : sentMeta.value("rekey").toBool();
+    meta["rev"] = rev;
+    if (matchesSentMeta) {
+        meta["dirty"] = false;
+        meta["rekey"] = false;
+    }
+    state["meta"] = meta;
+    if (wasRekey) {
+        auto cloudItems = state.value("items").toObject();
+        const auto sentItems = sentState.value("items").toObject();
+        if (sentItems.isEmpty()) {
+            for (auto it = cloudItems.begin(); it != cloudItems.end(); ++it) {
+                auto item = it.value().toObject();
+                if (!item.value("deleted").toBool() && item.value("rev").toInt(0) > 0) {
+                    item["rev"] = rev;
+                    item["dirty"] = false;
+                    it.value() = item;
+                }
+            }
+        } else {
+            for (auto sentIt = sentItems.begin(); sentIt != sentItems.end(); ++sentIt) {
+                const auto sentItem = sentIt.value().toObject();
+                if (sentItem.value("deleted").toBool() || sentItem.value("rev").toInt(0) <= 0)
+                    continue;
+                auto item = cloudItems.value(sentIt.key()).toObject();
+                if (item.isEmpty())
+                    continue;
+                const bool unchanged = item == sentItem;
+                item["rev"] = rev;
+                if (unchanged)
+                    item["dirty"] = false;
+                cloudItems[sentIt.key()] = item;
+            }
+        }
+        state["items"] = cloudItems;
+    }
+    writeCloudVault(state);
+}
+
+void NoteDepartment::clearCloudVaultDirty() {
+    auto state = readCloudVault();
+    auto meta = state.value("meta").toObject();
+    if (!meta.isEmpty()) {
+        meta["dirty"] = false;
+        meta["rekey"] = false;
+        state["meta"] = meta;
+    }
+    auto cloudItems = state.value("items").toObject();
+    for (auto it = cloudItems.begin(); it != cloudItems.end(); ++it) {
+        auto item = it.value().toObject();
+        if (!item.value("deleted").toBool()) {
+            item["dirty"] = false;
+            it.value() = item;
+        }
+    }
+    state["items"] = cloudItems;
+    writeCloudVault(state);
+}
+
+void NoteDepartment::markCloudVaultItemSynced(const QString &id, int rev, bool deleted, const QJsonObject &sentItem) {
+    auto state = readCloudVault();
+    auto cloudItems = state.value("items").toObject();
+    if (!cloudItems.contains(id))
+        return;
+    const auto current = cloudItems.value(id).toObject();
+    const bool unchanged = sentItem.isEmpty() || current == sentItem;
+    if (deleted) {
+        if (unchanged) {
+            cloudItems.remove(id);
+        } else {
+            auto item = current;
+            item["rev"] = 0;
+            item["dirty"] = true;
+            item["deleted"] = false;
+            cloudItems[id] = item;
+        }
+    } else {
+        auto item = current;
+        item["rev"] = rev;
+        if (unchanged)
+            item["dirty"] = false;
+        cloudItems[id] = item;
+    }
+    state["items"] = cloudItems;
+    writeCloudVault(state);
+}
+
+bool NoteDepartment::exportVaultForMigration(const QString &password, QJsonObject *vaultMeta, QJsonArray *vaultItems) {
+    if (!unlock(password))
+        return false;
+    const auto state = readCloudVault();
+    *vaultMeta = state.value("meta").toObject();
+    vaultMeta->remove("dirty");
+    vaultMeta->remove("rekey");
+    QJsonArray exported;
+    const auto cloudItems = state.value("items").toObject();
+    for (auto it = cloudItems.begin(); it != cloudItems.end(); ++it) {
+        auto item = it.value().toObject();
+        if (item["deleted"].toBool())
+            continue;
+        item.remove("dirty");
+        item.remove("deleted");
+        exported.append(item);
+    }
+    *vaultItems = exported;
+    lock(false);
     return true;
 }

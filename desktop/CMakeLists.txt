@@ -7,7 +7,7 @@ set(CMAKE_INSTALL_BINDIR "." CACHE PATH "Z.T.L executables and runtime DLLs" FOR
 set(CMAKE_INSTALL_LIBDIR "." CACHE PATH "Z.T.L libraries" FORCE)
 find_package(Qt6 6.7 REQUIRED COMPONENTS Core Widgets OpenGLWidgets Sql Network)
 qt_standard_project_setup()
-set(ZTL_INCLUDE_DIRS ${CMAKE_CURRENT_SOURCE_DIR} app department repository security note home mail deadline setting manager help)
+set(ZTL_INCLUDE_DIRS ${CMAKE_CURRENT_SOURCE_DIR} app chat department repository security note home mail deadline setting manager help)
 qt_add_library(ztl_components STATIC
     app/navigationrail.cpp
     app/navigationrail.h
@@ -29,6 +29,7 @@ qt_add_library(ztl_components STATIC
     help/helpsqliteioengine.cpp
     mail/mailwidget.cpp
     mainwindow.cpp
+    chat/chatwidget.cpp
     home/homeweatherservice.cpp
     home/homebackgroundshader.cpp
     setting/settingdeadlinepage.cpp
@@ -42,6 +43,8 @@ qt_add_library(ztl_components STATIC
     setting/settingwidget.cpp
     help/helpjsonioengine.cpp
     deadline/deadlinewidget.cpp
+    deadline/calendaralmanac.cpp
+    deadline/calendaralmanac.h
     deadline/deadlineagendawidget.cpp
     deadline/deadlineagendawidget.h
     deadline/deadlinecalendarwidget.cpp
@@ -89,6 +92,7 @@ qt_add_library(ztl_components STATIC
     manager/mailmanager.h
     help/helpsqliteioengine.h
     help/logger.h
+    help/wheelguard.h
     manager/cachemanager.h
     help/helpjsonioengine.h
     manager/configmanager.h
@@ -97,6 +101,7 @@ qt_add_library(ztl_components STATIC
     setting/settingwidget.h
     mail/mailsimpledisplaywidget.h
     mainwindow.h
+    chat/chatwidget.h
     setting/settinghomepage.h
     setting/settingmailaccountswidget.h
     home/homebackgroundshader.h
@@ -174,6 +179,10 @@ if(BUILD_TESTING)
     target_link_libraries(ztl_calendar_robustness_tests PRIVATE ztl_components Qt6::Test)
     add_test(NAME calendar_robustness COMMAND ztl_calendar_robustness_tests -o -,txt)
     set_tests_properties(calendar_robustness PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 90)
+    qt_add_executable(ztl_calendar_contract_tests tests/test_calendar_contract.cpp)
+    target_link_libraries(ztl_calendar_contract_tests PRIVATE ztl_components Qt6::Test)
+    target_compile_definitions(ztl_calendar_contract_tests PRIVATE ZTL_CALENDAR_CONTRACT="${CMAKE_CURRENT_SOURCE_DIR}/../shared/calendar_contract.json")
+    add_test(NAME calendar_contract COMMAND ztl_calendar_contract_tests -o -,txt)
     qt_add_executable(ztl_phase3_tests tests/test_phase3.cpp)
     target_link_libraries(ztl_phase3_tests PRIVATE ztl_components Qt6::Test)
     add_test(NAME phase3 COMMAND ztl_phase3_tests -o -,txt)
@@ -222,4 +231,6 @@ endif()
 
 qt_add_resources(ztl_components home_shaders PREFIX "/home/shaders" BASE "home/shaders"
     FILES home/shaders/fullscreen.vert home/shaders/weather.frag)
+qt_add_resources(ztl_components calendar_almanac PREFIX "/calendar" BASE "../server"
+    FILES ../server/holidays_builtin.json)
 target_compile_definitions(Zero-Time-Lost-tobedone PRIVATE ZTL_PRODUCT_VERSION="${PROJECT_VERSION}")

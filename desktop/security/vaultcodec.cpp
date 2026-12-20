@@ -32,7 +32,10 @@ QJsonObject VaultCodec::seal(const QJsonObject &vault,const QJsonObject &entry){
     CryptoTool::wipe(key);CryptoTool::wipe(plain);return result;
 }
 QJsonObject VaultCodec::create(const QString &password,const QJsonArray &entries,QByteArray *master,QByteArray *privateKey){
-    QByteArray pub;CryptoTool::rsaKeyPair(pub,*privateKey);auto salt=CryptoTool::random(16);*master=CryptoTool::derive(password,salt);
+    return createWithSalt(password,CryptoTool::random(16),entries,master,privateKey);
+}
+QJsonObject VaultCodec::createWithSalt(const QString &password,const QByteArray &salt,const QJsonArray &entries,QByteArray *master,QByteArray *privateKey){
+    QByteArray pub;CryptoTool::rsaKeyPair(pub,*privateKey);*master=CryptoTool::derive(password,salt);
     QJsonObject vault{{"version",2},{"kdf","PBKDF2-SHA256-600000"},{"vaultId",QUuid::createUuid().toString(QUuid::WithoutBraces)},
                       {"publicKey",QString::fromLatin1(pub.toBase64())},{"salt",QString::fromLatin1(salt.toBase64())}};
     wrapPrivate(vault,*privateKey,*master);QJsonArray sealed;for(auto e:entries)sealed.append(seal(vault,e.toObject()));vault["entries"]=sealed;return vault;
@@ -48,8 +51,8 @@ QJsonObject VaultCodec::unseal(const QJsonObject &vault,const QJsonObject &recor
         entry.remove("vaultId");return entry;
     }catch(...){CryptoTool::wipe(key);CryptoTool::wipe(bytes);throw;}
 }
-bool VaultCodec::open(const QJsonObject &vault,const QString &password,QJsonArray *entries,QByteArray *master,QByteArray *privateKey,QString *error){
-    *entries={};CryptoTool::wipe(*master);CryptoTool::wipe(*privateKey);
+bool VaultCodec::unlockIdentity(const QJsonObject &vault,const QString &password,QByteArray *master,QByteArray *privateKey,QString *error){
+    CryptoTool::wipe(*master);CryptoTool::wipe(*privateKey);
     try {
         if(!ready(vault))throw std::runtime_error("format");
         const auto salt=QByteArray::fromBase64(vault["salt"].toString().toLatin1());if(salt.size()!=16)throw std::runtime_error("salt");
@@ -57,6 +60,13 @@ bool VaultCodec::open(const QJsonObject &vault,const QString &password,QJsonArra
         if(!ok||info["vaultId"]!=vault["vaultId"]||info["fingerprint"]!=fingerprint(vault))throw std::runtime_error("password");
         *privateKey=QByteArray::fromBase64(info["key"].toString().toLatin1());info={};
         if(CryptoTool::rsaPublicKey(*privateKey)!=QByteArray::fromBase64(vault["publicKey"].toString().toLatin1()))throw std::runtime_error("key mismatch");
+        error->clear();return true;
+    }catch(...){CryptoTool::wipe(*master);CryptoTool::wipe(*privateKey);*error="密码错误或密库损坏，未修改原文件";return false;}
+}
+bool VaultCodec::open(const QJsonObject &vault,const QString &password,QJsonArray *entries,QByteArray *master,QByteArray *privateKey,QString *error){
+    *entries={};
+    if(!unlockIdentity(vault,password,master,privateKey,error))return false;
+    try {
         QJsonArray decoded;QSet<QString> ids;
         for(auto value:vault["entries"].toArray()){
             const auto record=value.toObject();const auto id=record["id"].toString();if(id.isEmpty()||ids.contains(id))throw std::runtime_error("duplicate");ids.insert(id);

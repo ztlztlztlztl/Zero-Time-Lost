@@ -2,10 +2,147 @@
 #include "cloudconnection.h"
 #include "cloudprofile.h"
 #include "settingcontrols.h"
+#include "uipalette.h"
 #include <QtWidgets>
+#include <functional>
+
+namespace {
+struct CredentialField {
+    QString key;
+    QString caption;
+    QLineEdit *input;
+    QLabel *status;
+    QCheckBox *clear;
+
+    void apply(const QJsonObject &config) const {
+        input->clear();
+        clear->setChecked(false);
+        const auto metadata = config["credentialStatus"].toObject()[key].toObject();
+        const auto source = metadata["source"].toString();
+        const auto masked = config[key].toString();
+        QString state = masked.isEmpty() ? "未配置" : "已配置（" + masked + "）";
+        if (source == "cleared") state = "已清除";
+        if (source == "environment") state += " · 部署环境提供";
+        else if (source == "stored") state += " · 服务器保存";
+        const auto updated = metadata["updatedAt"].toInteger();
+        state += updated > 0 ? " · 最近修改 " + QDateTime::fromSecsSinceEpoch(updated).toString("yyyy-MM-dd HH:mm:ss")
+                             : " · 修改时间未知";
+        status->setText(state);
+        input->setPlaceholderText(masked.isEmpty() ? "输入新凭据" : "留空保留当前凭据");
+    }
+
+    void appendTo(QJsonObject &body) const {
+        if (clear->isChecked()) body[key] = "";
+        else if (!input->text().trimmed().isEmpty()) body[key] = input->text().trimmed();
+    }
+};
+
+CredentialField credentialField(QFormLayout *form, const QString &key, const QString &caption, const QString &name) {
+    auto container = new QWidget;
+    auto layout = new QVBoxLayout(container);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(6);
+    auto input = new QLineEdit;
+    input->setObjectName(name);
+    input->setEchoMode(QLineEdit::Password);
+    input->setPlaceholderText("读取云端配置后可编辑，留空保留");
+    auto status = new QLabel("尚未读取云端状态");
+    status->setObjectName(name + "Status");
+    status->setProperty("role", "muted");
+    status->setTextFormat(Qt::PlainText);
+    status->setWordWrap(true);
+    auto clear = new QCheckBox("清除此凭据");
+    clear->setObjectName(name + "Clear");
+    QObject::connect(clear, &QCheckBox::toggled, input, [input](bool checked) { input->setEnabled(!checked); });
+    layout->addWidget(input);
+    layout->addWidget(status);
+    layout->addWidget(clear);
+    form->addRow(SettingControls::label(caption), container);
+    return {key, caption, input, status, clear};
+}
+
+void bindConfig(CloudSettings *owner, QFormLayout *form, QPushButton *load, QPushButton *save,
+                const QString &path, const QList<CredentialField> &credentials,
+                std::function<void(const QJsonObject &)> apply, std::function<QJsonObject()> draft) {
+    struct State { bool loaded = false; quint64 operation = 0; };
+    auto state = QSharedPointer<State>::create();
+    auto feedback = new QLabel("先读取云端配置，再编辑并保存");
+    feedback->setObjectName(save->objectName() + "Status");
+    feedback->setTextFormat(Qt::PlainText);
+    feedback->setWordWrap(true);
+    form->addRow(feedback);
+    save->setEnabled(false);
+    QPointer<CloudSettings> guard(owner);
+    auto section = form->parentWidget();
+    auto request = [=](bool saving) {
+        if (!CloudConnection::enabled()) { feedback->setText("请先启用个人云端"); return; }
+        if (saving && !state->loaded) return;
+        auto body = saving ? draft() : QJsonObject();
+        QStringList clearing;
+        if (saving) {
+            for (const auto &field : credentials) {
+                field.appendTo(body);
+                if (field.clear->isChecked()) clearing.append(field.caption);
+            }
+            if (!clearing.isEmpty() && QMessageBox::question(owner, "确认清除凭据",
+                    "将清除 " + clearing.join("、") + "。部署环境中的对应值也将停止回填。继续？",
+                    QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
+        } else state->loaded = false;
+        const auto operation = ++state->operation;
+        section->setEnabled(false);
+        feedback->setText(saving ? "正在保存…" : "正在读取…");
+        CloudConnection::instance()->requestMethod(saving ? "PUT" : "GET", path, body,
+            [=](const QJsonObject &result, const QString &error) {
+                if (!guard || operation != state->operation) return;
+                section->setEnabled(true);
+                if (error.isEmpty()) {
+                    apply(result);
+                    for (const auto &field : credentials) field.apply(result);
+                    state->loaded = true;
+                }
+                save->setEnabled(state->loaded);
+                feedback->setText(error.isEmpty() ? (saving ? "已保存到云端" : "已读取云端配置") : error);
+            });
+    };
+    QObject::connect(load, &QPushButton::clicked, owner, [=] { request(false); });
+    QObject::connect(save, &QPushButton::clicked, owner, [=] { request(true); });
+    QObject::connect(CloudConnection::instance(), &CloudConnection::settingsChanged, owner, [=] {
+        ++state->operation;
+        state->loaded = false;
+        section->setEnabled(true);
+        save->setEnabled(false);
+        for (const auto &field : credentials) {
+            field.input->clear();
+            field.clear->setChecked(false);
+            field.status->setText("尚未读取当前服务器状态");
+        }
+        feedback->setText("连接配置已改变，请重新读取云端配置");
+    });
+}
+}
 
 CloudSettings::CloudSettings(QWidget *parent) : QWidget(parent) {
-    auto form = SettingControls::form(this);
+    auto layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(20);
+    auto section = [=](const QString &name, const QString &title, const QString &description) {
+        auto group = new QGroupBox(title);
+        group->setObjectName("cloudSection" + name);
+        auto form = SettingControls::form(group);
+        auto note = new QLabel(description);
+        note->setProperty("role", "muted");
+        note->setWordWrap(true);
+        form->addRow(note);
+        layout->addWidget(group);
+        return form;
+    };
+    auto connectionForm = section("Connection", "连接与设备", "连接修改测试通过后应用。配对与设备管理使用当前连接。");
+    auto mpForm = section("MiniProgram", "小程序接入", "管理微信登录所需的应用身份。配置从当前服务器读取。");
+    auto aiForm = section("AI", "AI 与简报", "管理 DeepSeek 凭据、简报时间与联网权限。");
+    auto wecomForm = section("Wecom", "企微通知", "管理消息推送与接收。发送测试推送使用服务器已保存的设置。");
+    auto siteForm = section("Site", "个人主页", "管理公开展示的网站名称与备案信息。");
+    auto maintenanceForm = section("Maintenance", "数据维护", "同步冲突、备份恢复与旧数据迁移。");
+    auto form = connectionForm;
     QSettings settings;
     auto setup = new SettingButton("客户端配置向导");
     setup->setObjectName("openSetupWizard");
@@ -28,11 +165,28 @@ CloudSettings::CloudSettings(QWidget *parent) : QWidget(parent) {
     token->setEchoMode(QLineEdit::Password);
     token->setPlaceholderText("留空保留已保存令牌");
     form->addRow(SettingControls::label("访问令牌"), token);
+    auto tokenState = new QLabel;
+    tokenState->setProperty("role", "muted");
+    auto refreshTokenState = [tokenState] {
+        try {
+            const auto saved = CloudProfile::current().token;
+            tokenState->setText(saved.isEmpty() ? "未保存访问令牌" : "已保存访问令牌（***" + saved.right(4) + "）");
+        } catch (...) { tokenState->setText("已保存的访问令牌无法读取，请重新填写"); }
+    };
+    refreshTokenState();
+    form->addRow(tokenState);
     auto ca = new QLineEdit(settings.value("cloud/ca").toString());
     ca->setReadOnly(true);
+    ca->setPlaceholderText("公有证书（如 Let's Encrypt）保持留空；私有证书可选择");
     form->addRow(SettingControls::label("信任证书"), ca);
+    auto caBtns = new QHBoxLayout;
     auto choose = new SettingButton("选择证书");
-    form->addRow(choose);
+    auto clearCa = new SettingButton("清除证书（使用公有证书）");
+    caBtns->addWidget(choose);
+    caBtns->addWidget(clearCa);
+    caBtns->addStretch();
+    form->addRow(QString(), caBtns);
+    connect(clearCa, &QPushButton::clicked, this, [ca] { ca->clear(); });
     connect(choose, &QPushButton::clicked, this, [this, ca] {
         auto path = QFileDialog::getOpenFileName(this, "选择云端证书", {}, "证书 (*.crt *.pem)");
         if (!path.isEmpty())
@@ -120,6 +274,7 @@ CloudSettings::CloudSettings(QWidget *parent) : QWidget(parent) {
                     return;
                 }
                 token->clear();
+                refreshTokenState();
                 ca->setText(QSettings().value("cloud/ca").toString());
                 host->setText(QSettings().value("cloud/host").toString());
                 if (before != CloudConnection::identity())
@@ -127,6 +282,7 @@ CloudSettings::CloudSettings(QWidget *parent) : QWidget(parent) {
                 status->setText(CloudProfile::healthText(result));
             });
     });
+    form = maintenanceForm;
     for (const auto &action : QStringList{"立即同步", "处理同步冲突", "服务器恢复后重新协商同步"}) {
         auto button = new SettingButton(action);
         if (action == "服务器恢复后重新协商同步")
@@ -144,11 +300,327 @@ CloudSettings::CloudSettings(QWidget *parent) : QWidget(parent) {
                 emit connection->reconnectRequested();
         });
     }
+    auto migrate = new SettingButton("一键迁移本机旧数据与密库上云");
+    migrate->setObjectName("cloudMigrateV2");
+    form->addRow(migrate);
+    connect(migrate, &QPushButton::clicked, CloudConnection::instance(), &CloudConnection::migrateRequested);
+
+    form = mpForm;
+    auto wxAppId = new QLineEdit;
+    wxAppId->setObjectName("cloudWxAppId");
+    wxAppId->setPlaceholderText("个人微信小程序 AppID（wx...）");
+    form->addRow(SettingControls::label("小程序 AppID"), wxAppId);
+
+    const auto wxAppSecret = credentialField(form, "appSecret", "小程序 Secret", "cloudWxAppSecret");
+
+    auto mpBtns = new QHBoxLayout;
+    auto loadMp = new SettingButton("读取小程序设置");
+    loadMp->setObjectName("cloudLoadMpConfig");
+    auto saveMp = new SettingButton("保存小程序设置");
+    saveMp->setObjectName("cloudSaveMpConfig");
+    mpBtns->addWidget(loadMp);
+    mpBtns->addWidget(saveMp);
+    mpBtns->addStretch();
+    form->addRow(QString(), mpBtns);
+
+    bindConfig(this, form, loadMp, saveMp, "/v1/miniprogram/config", {wxAppSecret},
+        [=](const QJsonObject &r) { wxAppId->setText(r["appId"].toString()); },
+        [=] { return QJsonObject{{"appId", wxAppId->text().trimmed()}}; });
+
+    form = connectionForm;
+    auto pairRow = new QHBoxLayout;
+    auto genPair = new SettingButton("生成小程序配对码");
+    genPair->setObjectName("cloudGeneratePairCode");
+    auto pairCard = new QFrame;
+    pairCard->setObjectName("cloudPairCodeCard");
+    pairCard->setStyleSheet(QString("QFrame#cloudPairCodeCard { background:%1; border:1px solid %2; border-radius:8px; }")
+                               .arg(UiPalette::Raised.name(), UiPalette::Line.name()));
+    auto pairLayout = new QVBoxLayout(pairCard);
+    pairLayout->setContentsMargins(16, 12, 16, 12);
+    auto pairDisplay = new QLabel;
+    pairDisplay->setObjectName("cloudPairCodeDisplay");
+    pairDisplay->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    auto pairFont = pairDisplay->font();
+    pairFont.setPointSize(22);
+    pairFont.setBold(true);
+    pairDisplay->setFont(pairFont);
+    auto pairRemaining = new QLabel;
+    pairRemaining->setObjectName("cloudPairCodeRemaining");
+    pairRemaining->setProperty("role", "muted");
+    pairLayout->addWidget(pairDisplay);
+    pairLayout->addWidget(pairRemaining);
+    pairCard->hide();
+    pairRow->addWidget(genPair);
+    pairRow->addWidget(pairCard, 1);
+    form->addRow(SettingControls::label("多端配对"), pairRow);
+    auto pairTimer = new QTimer(this);
+    pairTimer->setObjectName("cloudPairCodeTimer");
+    pairTimer->setInterval(250);
+    auto pairOperation = QSharedPointer<quint64>::create(0);
+    auto clearPair = [=] {
+        pairTimer->stop();
+        pairCard->hide();
+        pairCard->setProperty("expiresAt", 0);
+        pairDisplay->clear();
+        pairRemaining->clear();
+    };
+    auto updatePair = [=] {
+        const auto seconds = pairCard->property("expiresAt").toLongLong() - QDateTime::currentSecsSinceEpoch();
+        if (seconds <= 0) {
+            clearPair();
+            status->setText("配对码已过期，请重新生成");
+            return;
+        }
+        pairRemaining->setText(QString("剩余 %1:%2").arg(seconds / 60).arg(seconds % 60, 2, 10, QLatin1Char('0')));
+    };
+    connect(pairTimer, &QTimer::timeout, this, updatePair);
+    connect(CloudConnection::instance(), &CloudConnection::settingsChanged, this, [=] {
+        ++*pairOperation;
+        clearPair();
+        genPair->setEnabled(true);
+    });
+
+    auto devicesList = new SettingsListWidget;
+    devicesList->setObjectName("cloudDevicesList");
+    SettingControls::configureList(devicesList);
+    form->addRow(SettingControls::label("已绑定设备"), devicesList);
+
+    auto devBtns = new QHBoxLayout;
+    auto refreshDev = new SettingButton("刷新设备");
+    refreshDev->setObjectName("cloudRefreshDevices");
+    auto revokeDev = new SettingButton("解绑设备");
+    revokeDev->setObjectName("cloudRevokeDevice");
+    devBtns->addWidget(refreshDev);
+    devBtns->addWidget(revokeDev);
+    devBtns->addStretch();
+    form->addRow(QString(), devBtns);
+
+    auto loadDevices = [devicesList, status] {
+        if (!CloudConnection::enabled()) {
+            devicesList->clear();
+            return;
+        }
+        CloudConnection::instance()->requestMethod("GET", "/v1/devices", {}, [devicesList, status](const QJsonObject &r, const QString &err) {
+            if (!err.isEmpty()) {
+                status->setText(err);
+                return;
+            }
+            devicesList->clear();
+            for (const auto &v : r["devices"].toArray()) {
+                const auto d = v.toObject();
+                if (d["revoked"].toBool())
+                    continue;
+                auto *item = new QListWidgetItem(d["name"].toString() + " (" + d["kind"].toString() + ")");
+                item->setData(Qt::UserRole, d["id"].toString());
+                devicesList->addItem(item);
+            }
+        });
+    };
+    connect(genPair, &QPushButton::clicked, this, [=] {
+        if (!CloudConnection::enabled()) {
+            status->setText("请先启用个人云端");
+            return;
+        }
+        clearPair();
+        genPair->setEnabled(false);
+        const auto operation = ++*pairOperation;
+        QPointer<CloudSettings> guard(this);
+        CloudConnection::instance()->requestMethod("POST", "/v1/devices/pair-code", {}, [=](const QJsonObject &r, const QString &err) {
+            if (!guard || operation != *pairOperation) return;
+            genPair->setEnabled(true);
+            if (!err.isEmpty()) {
+                status->setText(err);
+                return;
+            }
+            const auto code = r["code"].toString();
+            const auto expiresAt = r["expiresAt"].toInteger();
+            if (!QRegularExpression("^[0-9]{6}$").match(code).hasMatch() || expiresAt <= QDateTime::currentSecsSinceEpoch()) {
+                status->setText("服务器未返回有效配对码，请重新生成");
+                return;
+            }
+            pairCard->setProperty("expiresAt", expiresAt);
+            pairDisplay->setText(code);
+            updatePair();
+            pairCard->show();
+            pairTimer->start();
+            status->setText("请在小程序中输入配对码");
+        });
+    });
+    connect(refreshDev, &QPushButton::clicked, this, loadDevices);
+    connect(revokeDev, &QPushButton::clicked, this, [this, devicesList, status, loadDevices] {
+        auto *item = devicesList->currentItem();
+        if (!item) {
+            status->setText("请先选择要解绑的设备");
+            return;
+        }
+        const auto id = item->data(Qt::UserRole).toString();
+        CloudConnection::instance()->requestMethod("DELETE", "/v1/devices/" + id, {}, [status, loadDevices](const QJsonObject &, const QString &err) {
+            if (!err.isEmpty()) {
+                status->setText(err);
+                return;
+            }
+            status->setText("设备已解绑");
+            loadDevices();
+        });
+    });
     connect(CloudConnection::instance(), &CloudConnection::status, status, &QLabel::setText);
+
+    form = aiForm;
+    const auto aiKey = credentialField(form, "apiKey", "DeepSeek Key", "cloudAiApiKey");
+
+    auto briefEnabled = new QCheckBox("启用每日简报");
+    briefEnabled->setObjectName("cloudDailyBriefEnabled");
+    briefEnabled->setChecked(true);
+    form->addRow(briefEnabled);
+
+    auto briefTime = new QLineEdit("08:30");
+    briefTime->setObjectName("cloudDailyBriefTime");
+    briefTime->setPlaceholderText("HH:MM");
+    form->addRow(SettingControls::label("简报时间"), briefTime);
+
+    auto webSearch = new QCheckBox("允许助手联网搜索");
+    webSearch->setObjectName("cloudWebSearchEnabled");
+    webSearch->setChecked(true);
+    form->addRow(webSearch);
+
+    auto aiBtns = new QHBoxLayout;
+    auto loadAi = new SettingButton("读取云端 AI 设置");
+    loadAi->setObjectName("cloudLoadAiConfig");
+    auto saveAi = new SettingButton("保存 AI 助手设置");
+    saveAi->setObjectName("cloudSaveAiConfig");
+    auto testAi = new SettingButton("测试已保存的连接");
+    testAi->setObjectName("cloudTestAiConnection");
+    aiBtns->addWidget(loadAi);
+    aiBtns->addWidget(saveAi);
+    aiBtns->addWidget(testAi);
+    aiBtns->addStretch();
+    form->addRow(QString(), aiBtns);
+
+    bindConfig(this, form, loadAi, saveAi, "/v1/agent/config", {aiKey},
+        [=](const QJsonObject &r) {
+            briefEnabled->setChecked(r["dailyBriefEnabled"].toBool(true));
+            briefTime->setText(r["dailyBriefTime"].toString("08:30"));
+            webSearch->setChecked(r["webSearchEnabled"].toBool(true));
+        },
+        [=] { return QJsonObject{{"dailyBriefEnabled", briefEnabled->isChecked()},
+                                {"dailyBriefTime", briefTime->text().trimmed()},
+                                {"webSearchEnabled", webSearch->isChecked()}}; });
+
+    auto aiTestStatus = new QLabel;
+    aiTestStatus->setObjectName("cloudTestAiStatus");
+    aiTestStatus->setTextFormat(Qt::PlainText);
+    aiTestStatus->setWordWrap(true);
+    form->addRow(aiTestStatus);
+    QPointer<CloudSettings> aiGuard(this);
+    auto aiTestGeneration = QSharedPointer<quint64>::create(0);
+    connect(testAi, &QPushButton::clicked, this, [=] {
+        if (!CloudConnection::enabled()) { aiTestStatus->setText("请先启用个人云端"); return; }
+        const auto generation = ++*aiTestGeneration;
+        testAi->setEnabled(false);
+        aiTestStatus->setText("正在测试服务器已保存的 DeepSeek 设置…");
+        CloudConnection::instance()->requestMethod("POST", "/v1/agent/test", {}, [=](const QJsonObject &result, const QString &error) {
+            if (!aiGuard || generation != *aiTestGeneration) return;
+            testAi->setEnabled(true);
+            aiTestStatus->setText(error.isEmpty() ? result["message"].toString() : error);
+        });
+    });
+    connect(CloudConnection::instance(), &CloudConnection::settingsChanged, this, [=] {
+        ++*aiTestGeneration;
+        testAi->setEnabled(true);
+        aiTestStatus->clear();
+    });
+
+    form = siteForm;
+    auto siteTitle = new QLineEdit;
+    siteTitle->setObjectName("cloudSiteTitle");
+    form->addRow(SettingControls::label("备案网站名称"), siteTitle);
+
+    auto siteIcp = new QLineEdit;
+    siteIcp->setObjectName("cloudSiteIcp");
+    form->addRow(SettingControls::label("ICP 备案号"), siteIcp);
+
+    auto siteMps = new QLineEdit;
+    siteMps->setObjectName("cloudSiteMps");
+    siteMps->setPlaceholderText("可选：公安联网备案号（如 京公网安备 xxxxx号）");
+    form->addRow(SettingControls::label("公安备案号"), siteMps);
+
+    auto siteBtns = new QHBoxLayout;
+    auto loadSite = new SettingButton("读取备案主页设置");
+    loadSite->setObjectName("cloudLoadSiteConfig");
+    auto saveSite = new SettingButton("保存备案主页设置");
+    saveSite->setObjectName("cloudSaveSiteConfig");
+    siteBtns->addWidget(loadSite);
+    siteBtns->addWidget(saveSite);
+    siteBtns->addStretch();
+    form->addRow(QString(), siteBtns);
+
+    bindConfig(this, form, loadSite, saveSite, "/v1/site/config", {},
+        [=](const QJsonObject &r) {
+            siteTitle->setText(r["siteTitle"].toString());
+            siteIcp->setText(r["icpNumber"].toString());
+            siteMps->setText(r["mpsNumber"].toString());
+        },
+        [=] { return QJsonObject{{"siteTitle", siteTitle->text().trimmed()},
+                                {"icpNumber", siteIcp->text().trimmed()},
+                                {"mpsNumber", siteMps->text().trimmed()}}; });
+
+    form = wecomForm;
+    auto wecomEnabled = new QCheckBox("启用企业微信推送与回调");
+    wecomEnabled->setObjectName("cloudWecomEnabled");
+    form->addRow(wecomEnabled);
+
+    auto wecomCorpId = new QLineEdit;
+    wecomCorpId->setObjectName("cloudWecomCorpId");
+    form->addRow(SettingControls::label("企微 CorpID"), wecomCorpId);
+
+    auto wecomAgentId = new QLineEdit;
+    wecomAgentId->setObjectName("cloudWecomAgentId");
+    form->addRow(SettingControls::label("企微 AgentId"), wecomAgentId);
+
+    auto wecomToUser = new QLineEdit;
+    wecomToUser->setObjectName("cloudWecomToUser");
+    form->addRow(SettingControls::label("企微 UserID"), wecomToUser);
+
+    const auto wecomSecret = credentialField(form, "secret", "企微 Secret", "cloudWecomSecret");
+    const auto wecomToken = credentialField(form, "callbackToken", "回调 Token", "cloudWecomToken");
+    const auto wecomAesKey = credentialField(form, "encodingAesKey", "回调 AESKey", "cloudWecomAesKey");
+
+    auto wecomBtns = new QHBoxLayout;
+    auto loadWecom = new SettingButton("读取企微设置");
+    loadWecom->setObjectName("cloudLoadWecomConfig");
+    auto saveWecom = new SettingButton("保存企微设置");
+    saveWecom->setObjectName("cloudSaveWecomConfig");
+    auto testWecom = new SettingButton("发送测试推送");
+    testWecom->setObjectName("cloudTestWecomPush");
+    wecomBtns->addWidget(loadWecom);
+    wecomBtns->addWidget(saveWecom);
+    wecomBtns->addWidget(testWecom);
+    wecomBtns->addStretch();
+    form->addRow(QString(), wecomBtns);
+
+    bindConfig(this, form, loadWecom, saveWecom, "/v1/wecom/config", {wecomSecret, wecomToken, wecomAesKey},
+        [=](const QJsonObject &r) {
+            wecomEnabled->setChecked(r["enabled"].toBool(false));
+            wecomCorpId->setText(r["corpId"].toString());
+            wecomAgentId->setText(QString::number(r["agentId"].toInt()));
+            wecomToUser->setText(r["toUser"].toString());
+        },
+        [=] { return QJsonObject{{"enabled", wecomEnabled->isChecked()},
+                                {"corpId", wecomCorpId->text().trimmed()},
+                                {"agentId", wecomAgentId->text().trimmed().toInt()},
+                                {"toUser", wecomToUser->text().trimmed()}}; });
+    connect(testWecom, &QPushButton::clicked, this, [status] {
+        if (!CloudConnection::enabled()) { status->setText("请先启用个人云端"); return; }
+        CloudConnection::instance()->requestMethod("POST", "/v1/wecom/test", QJsonObject{}, [status](const QJsonObject &, const QString &err) {
+            status->setText(err.isEmpty() ? "测试消息已推送到企业微信" : err);
+        });
+    });
+
     connect(CloudConnection::instance(), &CloudConnection::settingsChanged, this, [=] {
         QSettings s;
         enabled->setChecked(s.value("cloud/enabled", false).toBool());
         host->setText(s.value("cloud/host").toString());
         ca->setText(s.value("cloud/ca").toString());
+        refreshTokenState();
     });
 }

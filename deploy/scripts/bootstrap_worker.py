@@ -40,13 +40,23 @@ def payload_files():
     return names
 
 
+def is_ip(value):
+    try:
+        ipaddress.ip_address(value)
+        return True
+    except ValueError:
+        return False
+
+
+def is_domain(value):
+    return bool(re.fullmatch(r'(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}', value))
+
+
 def validate_connection(request):
     c = request.get('connection', {})
     host = str(c.get('host', '')).strip()
-    try:
-        ipaddress.ip_address(host)
-    except ValueError:
-        raise ValueError('自动部署请填写服务器 IPv4 或 IPv6 地址') from None
+    if not (is_ip(host) or is_domain(host)):
+        raise ValueError('自动部署请填写服务器域名（如 ztl08.cn）或 IPv4/IPv6 地址')
     port = c.get('sshPort', 22)
     if type(port) is not int or not 1 <= port <= 65535:
         raise ValueError('SSH 端口无效')
@@ -57,6 +67,27 @@ def validate_connection(request):
     if c.get('keyFile') and not Path(c['keyFile']).is_file():
         raise ValueError('所选 SSH 私钥不存在')
     return dict(c, host=host, sshPort=port)
+
+
+def resolve_tls_spec(request, c):
+    mode = str(request.get('tlsMode') or ('letsencrypt' if is_domain(c['host']) else 'self-signed')).strip()
+    if mode not in ('self-signed', 'letsencrypt', 'custom'):
+        raise ValueError('不支持的 SSL 证书模式：' + mode)
+    domain = str(request.get('domain') or (c['host'] if is_domain(c['host']) else '')).strip().lower()
+    if mode in ('letsencrypt', 'custom') and not is_domain(domain):
+        raise ValueError('使用 Let\'s Encrypt 或自定义证书时，请填写有效域名（如 ztl08.cn）')
+    pem_bytes = b''
+    key_bytes = b''
+    if mode == 'custom':
+        pem_path = Path(str(request.get('certPem') or '').strip())
+        key_path = Path(str(request.get('certKey') or '').strip())
+        if not pem_path.is_file() or not key_path.is_file():
+            raise ValueError('请选择有效的 .pem 证书文件与 .key 私钥文件')
+        pem_bytes = pem_path.read_bytes()
+        key_bytes = key_path.read_bytes()
+        if not pem_bytes or not key_bytes or len(pem_bytes) > 256 * 1024 or len(key_bytes) > 256 * 1024:
+            raise ValueError('证书或私钥文件为空或过大')
+    return dict(mode=mode, domain=domain, pem=pem_bytes, key=key_bytes)
 
 
 def fingerprint(key):
@@ -246,12 +277,23 @@ def preflight_images(client, prefix='', values=None, redactions=(), check_depend
         progress('日常更新由 Docker 构建校验依赖；构建失败时保留原服务')
         return images
     progress('预检 Python 依赖下载（在临时容器内，不改动现有服务）')
-    code = ("import pathlib,subprocess,sys,tempfile; "
-            "d=tempfile.TemporaryDirectory(); p=pathlib.Path(d.name); "
-            "r=p/'requirements.txt'; r.write_text(sys.stdin.read()); "
-            "sys.exit(subprocess.call([sys.executable,'-m','pip','download',"
-            "'--disable-pip-version-check','--no-cache-dir','--timeout','15','--retries','1',"
-            "'-r',str(r),'-d',str(p/'wheels')]))")
+    code = (
+        "import os,pathlib,shutil,subprocess,sys,tempfile\n"
+        "d=tempfile.TemporaryDirectory(); p=pathlib.Path(d.name)\n"
+        "r=p/'requirements.txt'; r.write_text(sys.stdin.read()); w=p/'wheels'\n"
+        "mirrors=['https://mirrors.aliyun.com/pypi/simple',"
+        "'https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple',"
+        "'https://pypi.org/simple']\n"
+        "rc=1\n"
+        "for m in mirrors:\n"
+        " shutil.rmtree(w,ignore_errors=True); w.mkdir(parents=True,exist_ok=True)\n"
+        " env=dict(os.environ,PIP_INDEX_URL=m,PIP_DEFAULT_TIMEOUT='30')\n"
+        " rc=subprocess.call([sys.executable,'-m','pip','download',"
+        "'--disable-pip-version-check','--no-cache-dir','--prefer-binary',"
+        "'--timeout','30','--retries','2','-i',m,'-r',str(r),'-d',str(w)],env=env)\n"
+        " if rc==0: break\n"
+        "sys.exit(rc)"
+    )
     # The container is stopped and removed even if the SSH channel times out/disconnects.
     container = 'ztl-preflight-' + secrets.token_hex(8)
     command = ('trap ' + shlex.quote('docker rm -f ' + container + ' >/dev/null 2>&1 || true') +
@@ -301,11 +343,85 @@ def prepare_certificates(client, host):
         step='校验或修复 HTTPS 证书')
 
 
-def verify_health(host, token, ca_path):
+def prepare_bootstrap_tls(client, domain):
+    run(client, "set -eu; umask 077; cd /opt/ztl-cloud/server/certs; "
+        "if [ -f server.crt ] && [ -f server.key ] && "
+        "openssl x509 -in server.crt -checkend 0 -noout >/dev/null 2>&1 && "
+        "[ \"$(openssl x509 -in server.crt -pubkey -noout 2>/dev/null | sha256sum)\" = "
+        "\"$(openssl pkey -in server.key -pubout 2>/dev/null | sha256sum)\" ] && "
+        "{ [ ! -f ca.crt ] || openssl verify -x509_strict -purpose sslserver -CAfile ca.crt server.crt >/dev/null 2>&1; }; then "
+        "exit 0; fi; "
+        "openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key.tmp -out ca.crt.tmp -days 7 "
+        "-subj '/CN=ZTL Bootstrap Temp CA' -addext 'basicConstraints=critical,CA:TRUE' "
+        "-addext 'keyUsage=critical,keyCertSign,cRLSign' -addext 'subjectKeyIdentifier=hash' 2>/dev/null; "
+        f"openssl req -newkey rsa:2048 -nodes -keyout server.key.tmp -out server.csr -subj '/CN={domain}' 2>/dev/null; "
+        f"printf '%s\\n' 'subjectAltName=DNS:{domain},IP:127.0.0.1' 'basicConstraints=critical,CA:FALSE' "
+        "'keyUsage=critical,digitalSignature,keyEncipherment' 'extendedKeyUsage=serverAuth' "
+        "'subjectKeyIdentifier=hash' 'authorityKeyIdentifier=keyid:always,issuer' > bootstrap-leaf.ext; "
+        "openssl x509 -req -in server.csr -CA ca.crt.tmp -CAkey ca.key.tmp -CAcreateserial "
+        "-out server.crt.tmp -days 7 -extfile bootstrap-leaf.ext 2>/dev/null; "
+        "openssl verify -x509_strict -purpose sslserver -CAfile ca.crt.tmp server.crt.tmp >/dev/null; "
+        "chmod 644 ca.crt.tmp server.crt.tmp; chmod 600 ca.key.tmp server.key.tmp; "
+        "mv -- ca.crt.tmp ca.crt; mv -- ca.key.tmp ca.key; "
+        "mv -- server.crt.tmp server.crt; mv -- server.key.tmp server.key; "
+        "rm -f server.csr bootstrap-leaf.ext ca.srl",
+        step='准备临时引导证书')
+
+
+def provision_letsencrypt(client, domain, prefix_command):
+    q_domain = shlex.quote(domain)
+    hook = (
+        f"cp -L /etc/letsencrypt/live/{domain}/fullchain.pem /opt/ztl-cloud/server/certs/server.crt.tmp && "
+        f"cp -L /etc/letsencrypt/live/{domain}/privkey.pem /opt/ztl-cloud/server/certs/server.key.tmp && "
+        "chmod 644 /opt/ztl-cloud/server/certs/server.crt.tmp && "
+        "chmod 600 /opt/ztl-cloud/server/certs/server.key.tmp && "
+        "mv -f /opt/ztl-cloud/server/certs/server.crt.tmp /opt/ztl-cloud/server/certs/server.crt && "
+        "mv -f /opt/ztl-cloud/server/certs/server.key.tmp /opt/ztl-cloud/server/certs/server.key && "
+        + prefix_command + "exec -T https nginx -s reload"
+    )
+    run(client,
+        "set -eu; "
+        "if ! command -v certbot >/dev/null 2>&1; then apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq certbot; fi; "
+        "mkdir -p /opt/ztl-cloud/server/acme && chmod 755 /opt/ztl-cloud/server/acme; "
+        f"certbot certonly --webroot -w /opt/ztl-cloud/server/acme --cert-name {q_domain} -d {q_domain} "
+        "--non-interactive --agree-tos --register-unsafely-without-email --keep-until-expiring; "
+        f"cp -L /etc/letsencrypt/live/{q_domain}/fullchain.pem /opt/ztl-cloud/server/certs/server.crt.tmp; "
+        f"cp -L /etc/letsencrypt/live/{q_domain}/privkey.pem /opt/ztl-cloud/server/certs/server.key.tmp; "
+        "chmod 644 /opt/ztl-cloud/server/certs/server.crt.tmp; chmod 600 /opt/ztl-cloud/server/certs/server.key.tmp; "
+        "mv -f /opt/ztl-cloud/server/certs/server.crt.tmp /opt/ztl-cloud/server/certs/server.crt; "
+        "mv -f /opt/ztl-cloud/server/certs/server.key.tmp /opt/ztl-cloud/server/certs/server.key; "
+        "rm -f /opt/ztl-cloud/server/certs/ca.crt /opt/ztl-cloud/server/certs/ca.key; "
+        f"printf '%s\\n' {shlex.quote(json.dumps({'mode': 'letsencrypt', 'domain': domain}))} > /opt/ztl-cloud/server/certs/tls-mode.json; "
+        f"printf '%s\\n' {shlex.quote('17 3,15 * * * root certbot renew --quiet --deploy-hook ' + shlex.quote(hook))} > /etc/cron.d/ztl-certbot-renew; "
+        "chmod 644 /etc/cron.d/ztl-certbot-renew; "
+        + prefix_command + "exec -T https nginx -s reload",
+        timeout=300, step='申请并部署 Let\'s Encrypt 证书')
+
+
+def provision_custom_tls(client, sftp, domain, pem_bytes, key_bytes, prefix_command):
+    sftp.putfo_bytes if hasattr(sftp, 'putfo_bytes') else None
+    with sftp.open('/opt/ztl-cloud/server/certs/server.crt.upload', 'wb') as f:
+        f.write(pem_bytes)
+    with sftp.open('/opt/ztl-cloud/server/certs/server.key.upload', 'wb') as f:
+        f.write(key_bytes)
+    run(client,
+        "set -eu; cd /opt/ztl-cloud/server/certs; "
+        "test \"$(openssl x509 -in server.crt.upload -pubkey -noout | sha256sum)\" = "
+        "\"$(openssl pkey -in server.key.upload -pubout | sha256sum)\"; "
+        "chmod 644 server.crt.upload; chmod 600 server.key.upload; "
+        "mv -f server.crt.upload server.crt; mv -f server.key.upload server.key; "
+        "rm -f ca.crt ca.key /etc/cron.d/ztl-certbot-renew; "
+        f"printf '%s\\n' {shlex.quote(json.dumps({'mode': 'custom', 'domain': domain}))} > tls-mode.json; "
+        + prefix_command + "exec -T https nginx -s reload",
+        step='校验并热更新自定义 SSL 证书')
+
+
+def verify_health(host, token, ca_path=None):
     import httpx
     authority = '[' + host + ']' if ':' in host else host
     last_error = ''
-    with httpx.Client(verify=str(ca_path), timeout=10, trust_env=False) as http:
+    verify_arg = str(ca_path) if ca_path else True
+    with httpx.Client(verify=verify_arg, timeout=10, trust_env=False) as http:
         for attempt in range(8):
             try:
                 response = http.get('https://' + authority + '/health', headers={'Authorization': 'Bearer ' + token})
@@ -411,8 +527,9 @@ def deploy(client, request, c, data_dir):
             "[ -f /opt/ztl-cloud/server/.env ]; then " + compose(client, current.get('composeProject', 'ztl-cloud')) + "down; fi; "
             "rm -rf -- /opt/ztl-cloud; rm -f -- /etc/cron.d/ztl-backup", timeout=180)
     run(client, "set -eu; mkdir -p /opt/ztl-cloud/server/data /opt/ztl-cloud/server/certs "
-        "/opt/ztl-cloud/server/backups /opt/ztl-cloud/scripts; chmod 700 /opt/ztl-cloud/server/data "
-        "/opt/ztl-cloud/server/certs /opt/ztl-cloud/server/backups")
+        "/opt/ztl-cloud/server/backups /opt/ztl-cloud/server/acme /opt/ztl-cloud/scripts; chmod 700 /opt/ztl-cloud/server/data "
+        "/opt/ztl-cloud/server/certs /opt/ztl-cloud/server/backups; chmod 755 /opt/ztl-cloud/server/acme")
+    tls = resolve_tls_spec(request, c)
     sftp = client.open_sftp()
     try:
         env = read_env(sftp)
@@ -422,10 +539,11 @@ def deploy(client, request, c, data_dir):
             raise ValueError('已有部署缺少有效令牌；保留模式不会覆盖，请先修复配置或选择清除后重建')
         if not token:
             token = secrets.token_urlsafe(48)
+        credential_key = values.get('ZTL_CREDENTIAL_KEY') or base64.urlsafe_b64encode(secrets.token_bytes(32)).decode()
         project = current.get('composeProject', 'ztl-cloud') if request['mode'] == 'preserve' else 'ztl-cloud'
-        values.update(ZTL_TOKEN=token, ZTL_PORT='443', COMPOSE_PROJECT_NAME=project)
+        values.update(ZTL_TOKEN=token, ZTL_CREDENTIAL_KEY=credential_key, ZTL_PORT='443', COMPOSE_PROJECT_NAME=project)
         values.update(images)
-        redactions += (token,)
+        redactions += (token, credential_key)
         progress('上传并校验独立的候选发布目录，旧程序继续运行')
         digest = hashlib.sha256(b''.join(name.encode()+hashlib.sha256((PAYLOAD/name).read_bytes()).digest() for name in payload_files())).hexdigest()
         stage = '/opt/ztl-cloud/releases/' + digest
@@ -442,7 +560,7 @@ def deploy(client, request, c, data_dir):
         compose_text = compose_text.replace('    build:', '    image: ' + values['ZTL_API_IMAGE'] + '\n    build:', 1)
         compose_text = compose_text.replace('context: ..', 'context: ' + stage)
         compose_text = compose_text.replace('env_file: .env', 'env_file: ' + stage + '/server/.env')
-        for name in ('data', 'certs'):
+        for name in ('data', 'certs', 'acme'):
             compose_text = compose_text.replace('./' + name + ':', '/opt/ztl-cloud/server/' + name + ':')
         compose_text = compose_text.replace('./nginx.conf:', stage + '/server/nginx.conf:')
         with sftp.open(stage + '/server/compose.yaml', 'w') as output:
@@ -450,8 +568,11 @@ def deploy(client, request, c, data_dir):
         with sftp.open(stage + '/server/.env', 'w') as output:
             output.write('\n'.join(k + '=' + v for k, v in values.items()) + '\n')
         sftp.chmod(stage + '/server/.env', 0o600)
-        prepare_certificates(client, c['host'])
         prefix_command = compose(client, project)
+        if tls['mode'] == 'self-signed':
+            prepare_certificates(client, c['host'])
+        else:
+            prepare_bootstrap_tls(client, tls['domain'])
         candidate_command = prefix_command.replace('--env-file server/.env -f server/compose.yaml',
             '--env-file ' + stage + '/server/.env -f ' + stage + '/server/compose.yaml')
         run(client, candidate_command + 'build', timeout=1800, step='构建候选服务器镜像（旧服务仍在运行）', redactions=redactions)
@@ -468,21 +589,31 @@ def deploy(client, request, c, data_dir):
             '23 3 * * * root flock -n /run/lock/ztl-bootstrap.lock flock -n /run/lock/ztl-command.lock python3 /opt/ztl-cloud/scripts/cloud_backup.py /opt/ztl-cloud/server/data/ztl.sqlite '
             '/opt/ztl-cloud/server/backups --kind daily >> /opt/ztl-cloud/server/backups/backup.log 2>&1') +
             ' > /etc/cron.d/ztl-backup; chmod 644 /etc/cron.d/ztl-backup')
-        ca = sftp.open('/opt/ztl-cloud/server/certs/ca.crt').read().decode('ascii')
+        if tls['mode'] == 'self-signed':
+            ca = sftp.open('/opt/ztl-cloud/server/certs/ca.crt').read().decode('ascii')
+        else:
+            if tls['mode'] == 'letsencrypt':
+                provision_letsencrypt(client, tls['domain'], prefix_command)
+            else:
+                provision_custom_tls(client, sftp, tls['domain'], tls['pem'], tls['key'], prefix_command)
+            ca = ''
     finally:
         sftp.close()
-    ca_path = data_dir / 'bootstrap' / 'downloaded-ca.crt'
-    ca_path.parent.mkdir(parents=True, exist_ok=True)
-    ca_path.write_text(ca, encoding='ascii')
+    target_host = tls['domain'] if tls['mode'] != 'self-signed' else c['host']
+    ca_path = None
+    if ca:
+        ca_path = data_dir / 'bootstrap' / 'downloaded-ca.crt'
+        ca_path.parent.mkdir(parents=True, exist_ok=True)
+        ca_path.write_text(ca, encoding='ascii')
     progress('从本机验证 HTTPS、访问令牌和服务器健康状态')
     try:
-        verify_health(c['host'], token, ca_path)
+        verify_health(target_host, token, ca_path)
     except Exception:
         progress('本机 HTTPS 验证失败，正在恢复上一次程序配置；业务数据库不回退')
         run(client, switch_command, json.dumps(dict(action='rollback', project=project)), timeout=600, step='恢复旧服务', redactions=redactions)
         raise
     run(client, 'cd /opt/ztl-cloud && python3 scripts/cloud_backup.py server/data/ztl.sqlite server/backups')
-    return dict(host=c['host'], port=443, token=token, ca=ca)
+    return dict(host=target_host, port=443, token=token, ca=ca)
 
 
 def maintain(client, request, c, data_dir):
@@ -493,17 +624,43 @@ def maintain(client, request, c, data_dir):
     run(client, "set -eu; test ! -L /opt/ztl-cloud; test ! -L /opt/ztl-cloud/server; "
         "! find /opt/ztl-cloud -type l -print -quit | grep .")
     sftp = client.open_sftp()
+    tls_meta = {}
+    ca = ''
     try:
         values = env_values(read_env(sftp))
         token = values.get('ZTL_TOKEN', '')
-        ca = sftp.open('/opt/ztl-cloud/server/certs/ca.crt').read().decode('ascii')
+        try:
+            tls_meta = json.loads(sftp.open('/opt/ztl-cloud/server/certs/tls-mode.json').read().decode('utf-8'))
+        except Exception:
+            tls_meta = {}
+        try:
+            ca = sftp.open('/opt/ztl-cloud/server/certs/ca.crt').read().decode('ascii')
+        except FileNotFoundError:
+            ca = ''
+        if action == 'update-tls':
+            tls = resolve_tls_spec(request, c)
+            prefix_command = compose(client, snapshot.get('composeProject', 'ztl-cloud'))
+            if tls['mode'] == 'letsencrypt':
+                provision_letsencrypt(client, tls['domain'], prefix_command)
+                tls_meta = {'mode': 'letsencrypt', 'domain': tls['domain']}
+                ca = ''
+            elif tls['mode'] == 'custom':
+                provision_custom_tls(client, sftp, tls['domain'], tls['pem'], tls['key'], prefix_command)
+                tls_meta = {'mode': 'custom', 'domain': tls['domain']}
+                ca = ''
+            else:
+                prepare_certificates(client, c['host'])
+                tls_meta = {'mode': 'self-signed', 'domain': ''}
+                ca = sftp.open('/opt/ztl-cloud/server/certs/ca.crt').read().decode('ascii')
     finally:
         sftp.close()
     if not token:
         raise ValueError('服务器令牌缺失，请先修复部署')
     redactions = (token, c.get('password', ''), c.get('passphrase', ''))
+    export_host = tls_meta.get('domain') if tls_meta.get('mode') in ('letsencrypt', 'custom') and tls_meta.get('domain') else c['host']
+    export_ca = '' if tls_meta.get('mode') in ('letsencrypt', 'custom') else ca
     if action == 'export-connection':
-        return dict(format=1, protocol=1, host=c['host'], port=443, token=token, ca=ca)
+        return dict(format=1, protocol=1, host=export_host, port=443, token=token, ca=export_ca)
     command = compose(client, snapshot.get('composeProject', 'ztl-cloud'))
     if action == 'logs':
         return dict(details=error_summary(run(client, command + 'logs --no-color --tail 100',
@@ -543,13 +700,15 @@ def maintain(client, request, c, data_dir):
                     step='清理恢复临时文件', redactions=redactions)
             except Exception:
                 progress('恢复临时文件未能清理，请稍后检查服务器 data/restore-*.sqlite')
-    elif action != 'status':
+    elif action not in ('status', 'update-tls'):
         raise ValueError('未知维护操作')
     details = run(client, command + 'ps', step='读取服务状态', redactions=redactions)
-    ca_path = data_dir / 'downloaded-ca.crt'
-    ca_path.write_text(ca, encoding='ascii')
+    ca_path = None
+    if export_ca:
+        ca_path = data_dir / 'downloaded-ca.crt'
+        ca_path.write_text(export_ca, encoding='ascii')
     try:
-        health = verify_health(c['host'], token, ca_path)
+        health = verify_health(export_host, token, ca_path)
         return dict(details=details, health=health)
     except ValueError as error:
         return dict(details=details, healthError=str(error))
@@ -574,7 +733,7 @@ def execute(request):
             path = download_bundle(request.get('url', ''), data_dir / 'downloads', request.get('sha256', ''))
         manifest = inspect_bundle(path)
         return dict(release=str(Path(path).resolve()), version=manifest['version'], protocol=manifest['protocol'])
-    if request.get('action') not in ('scan', 'deploy', 'status', 'logs', 'restart', 'backup', 'list-backups', 'restore', 'export-connection', 'cancel-operation'):
+    if request.get('action') not in ('scan', 'deploy', 'status', 'logs', 'restart', 'backup', 'list-backups', 'restore', 'export-connection', 'cancel-operation', 'update-tls'):
         raise ValueError('未知部署操作')
     if request['action'] == 'deploy':
         PAYLOAD, manifest = extract_bundle(request.get('release', ''), data_dir / 'releases')

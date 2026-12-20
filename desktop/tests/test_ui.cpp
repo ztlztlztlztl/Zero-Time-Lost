@@ -22,7 +22,10 @@
 #include "homebackgroundshader.h"
 #include "homedepartment.h"
 #include "navigationrail.h"
+#include "cloudconnection.h"
+#include "uipalette.h"
 #include "uimotion.h"
+#include "wheelguard.h"
 class PasswordResponder:public QObject{
 public:
     int count=0;QString password="test-master-password";
@@ -40,6 +43,93 @@ public:
 class UiTests:public QObject{
     Q_OBJECT
 private slots:
+    void wheelRoutesThroughNestedSettings(){
+        WheelGuard::install(qApp);
+        QScrollArea page;
+        auto content=new QWidget;
+        auto layout=new QVBoxLayout(content);
+        auto combo=new QComboBox;
+        combo->addItems({"One","Two","Three"});
+        auto spin=new QSpinBox;
+        spin->setValue(10);
+        auto list=new QListWidget;
+        for(int i=0;i<50;++i)list->addItem(QString::number(i));
+        list->setFixedHeight(120);
+        layout->addWidget(combo);
+        layout->addWidget(spin);
+        layout->addWidget(list);
+        layout->addSpacing(1000);
+        page.setWidget(content);
+        page.setWidgetResizable(true);
+        page.resize(400,400);
+        page.show();
+        QCoreApplication::processEvents();
+        auto sendWheel=[](QWidget *target,int delta){
+            QWheelEvent event(QPointF(4,4),target->mapToGlobal(QPoint(4,4)),QPoint(),QPoint(0,delta),Qt::NoButton,Qt::NoModifier,Qt::NoScrollPhase,false);
+            QApplication::sendEvent(target,&event);
+        };
+        auto outer=page.verticalScrollBar();
+        outer->setValue(100);
+        sendWheel(combo,-120);
+        QCOMPARE(combo->currentIndex(),0);
+        QVERIFY(outer->value()>100);
+        outer->setValue(100);
+        sendWheel(spin,-120);
+        QCOMPARE(spin->value(),10);
+        QVERIFY(outer->value()>100);
+        outer->setValue(100);
+        auto inner=list->verticalScrollBar();
+        QVERIFY(inner->maximum()>0);
+        sendWheel(list->viewport(),-120);
+        QVERIFY(inner->value()>0);
+        QCOMPARE(outer->value(),100);
+        inner->setValue(0);
+        sendWheel(list->viewport(),120);
+        QVERIFY(outer->value()<100);
+        outer->setValue(100);
+        inner->setValue(inner->maximum());
+        sendWheel(list->viewport(),-120);
+        QVERIFY(outer->value()>100);
+    }
+    void cloudSyncStatusDoesNotBlinkDuringPolling(){
+        QTemporaryDir dir;
+        QCoreApplication::setOrganizationName("ZTL-Tests");
+        QCoreApplication::setApplicationName("SyncStatus");
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat,QSettings::UserScope,dir.path());
+        QSettings().setValue("cloud/enabled",true);
+        NavigationRail rail;
+        auto label=rail.findChild<QLabel*>("navigationCloudStatus");
+        QVERIFY(label);
+        rail.setCloudStatus("云端同步完成 08:00:00");
+        QCOMPARE(label->text(),QString("同步正常"));
+        const auto lastSuccess=label->toolTip();
+        for(int i=0;i<3;++i){
+            rail.setCloudStatus("正在同步云端数据…");
+            QCOMPARE(label->text(),QString("同步正常"));
+            QCOMPARE(label->toolTip(),lastSuccess);
+        }
+        rail.setCloudStatus("云端同步失败：网络超时");
+        QCOMPARE(label->text(),QString("同步异常"));
+        QVERIFY(label->styleSheet().contains(UiPalette::Danger.name()));
+        rail.setCloudStatus("正在同步云端数据…");
+        QCOMPARE(label->text(),QString("同步异常"));
+        QVERIFY(label->toolTip().contains("网络超时"));
+        rail.setCloudStatus("有 2 项同步冲突，请在设置中处理");
+        rail.setCloudStatus("正在同步云端数据…");
+        QCOMPARE(label->text(),QString("待处理冲突"));
+        rail.setCompact(true);
+        QVERIFY(label->toolTip().contains("2 项同步冲突"));
+        rail.setCompact(false);
+        QCOMPARE(label->text(),QString("待处理冲突"));
+        rail.setCloudStatus("云端同步完成 08:01:00");
+        QCOMPARE(label->text(),QString("同步正常"));
+        QVERIFY(!label->styleSheet().contains(UiPalette::Danger.name()));
+        QVERIFY(label->toolTip().contains("08:01:00"));
+        QSettings().setValue("cloud/enabled",false);
+        rail.setCloudStatus();
+        QCOMPARE(label->text(),QString("云端停用"));
+    }
     void disabledDefaultsPaginationAndKeyboardTags(){
         QTemporaryDir dir;qputenv("ZTL_DATA_DIR",dir.path().toUtf8());
         QCoreApplication::setOrganizationName("ZTL-Tests");QCoreApplication::setApplicationName("Review");
@@ -101,7 +191,12 @@ private slots:
         QVERIFY(app.notes.create("test-master-password"));QVERIFY(app.notes.save({{"title","测试秘密"},{"kind",0},{"body","no-cleartext-cache"}}));app.notes.lock();
         MainWindow window(&app);window.show();QTest::qWait(100);
         auto rail=window.findChild<NavigationRail*>();auto appPages=window.findChild<QStackedWidget*>("appPages");QVERIFY(rail&&appPages);
+        QVERIFY(!rail->findChild<QAbstractButton*>("navLock"));
+        auto navToggle=rail->findChild<QAbstractButton*>("navToggle");QVERIFY(navToggle);
         QCOMPARE(rail->currentPage(),0);QCOMPARE(rail->width(),168);
+        navToggle->click();QCOMPARE(rail->width(),72);
+        navToggle->click();QCOMPARE(rail->width(),168);
+        QSettings().remove("sidebarUserPinned");QSettings().remove("sidebarCompact");
         auto oldMotion=qApp->property("ztlAnimation");qApp->setProperty("ztlAnimation",true);
         rail->findChild<QAbstractButton*>("nav1")->click();QCOMPARE(appPages->currentIndex(),1);QCOMPARE(rail->currentPage(),1);
         QTest::qWait(220);const auto settledRail=rail->grab();
@@ -174,16 +269,33 @@ private slots:
         if(!qEnvironmentVariable("ZTL_QA_DIR").isEmpty())accountPopup->grab().save(qEnvironmentVariable("ZTL_QA_DIR")+"/settings-mail-error.png");
         accountField("accountServer")->setText("imap.example.test");testConnection->click();QTRY_VERIFY_WITH_TIMEOUT(saveAccount->isEnabled(),10000);QVERIFY(accountPopup->isVisible());
         button(accountPopup,"取消")->click();QCoreApplication::sendPostedEvents(nullptr,QEvent::DeferredDelete);QVERIFY(accountPopup.isNull());
-        // Inputs apply on Enter/focus loss, toggles apply immediately, and no section Save button remains.
+        // Local inputs apply on Enter/focus loss and toggles apply immediately.
         window.activateWindow();QCoreApplication::processEvents();
         auto weatherKey=settings->findChild<QLineEdit*>("weatherKey");QVERIFY(weatherKey);weatherKey->setText("   ");QTest::keyClick(weatherKey,Qt::Key_Return);QCOMPARE(QSettings().value("weatherKey").toString(),QString());
         auto storage=settings->findChild<QLineEdit*>("mailStorageLimit");QVERIFY(storage);settingsScroll->ensureWidgetVisible(storage);storage->setFocus();storage->setText("42");QTest::keyClick(storage,Qt::Key_Return);QCOMPARE(ConfigManager::getInstance()->getMailBasical().storageLimit,42);
         storage->setText("51");settings->findChild<NoWheelComboBox*>("mailPollingInterval")->setFocus();QCoreApplication::processEvents();QCOMPARE(ConfigManager::getInstance()->getMailBasical().storageLimit,51);
         auto animation=settings->findChild<QCheckBox*>("animation");QVERIFY(animation);animation->setChecked(false);QCOMPARE(QSettings().value("animation").toBool(),false);animation->setChecked(true);
-        for(auto b:settings->findChildren<QPushButton*>())QVERIFY(!b->text().startsWith("保存"));
+        for(const auto &name:{"cloudSaveMpConfig","cloudSaveAiConfig","cloudSaveSiteConfig","cloudSaveWecomConfig"}){
+            auto save=settings->findChild<QPushButton*>(name);
+            QVERIFY(save);
+            QVERIFY(save->text().startsWith("保存"));
+        }
         auto combo=settings->findChild<NoWheelComboBox*>("mailPollingInterval");const auto oldIndex=combo->currentIndex();
+        const int beforeComboWheel=settingsScroll->verticalScrollBar()->value();
         QWheelEvent wheel(QPointF(4,4),QPointF(combo->mapToGlobal(QPoint(4,4))),QPoint(),QPoint(0,-120),Qt::NoButton,Qt::NoModifier,Qt::NoScrollPhase,false);
-        QApplication::sendEvent(combo,&wheel);QCOMPARE(combo->currentIndex(),oldIndex);QVERIFY(!wheel.isAccepted());
+        QApplication::sendEvent(combo,&wheel);QCOMPARE(combo->currentIndex(),oldIndex);QVERIFY(settingsScroll->verticalScrollBar()->value()>beforeComboWheel);
+        QCOMPARE(combo->focusPolicy(),Qt::StrongFocus);
+        settingsScroll->verticalScrollBar()->setValue(40);
+        const int beforeNested=settingsScroll->verticalScrollBar()->value();
+        commonTags->verticalScrollBar()->setValue(0);
+        QWheelEvent nestedBoundary(QPointF(8,8),QPointF(commonTags->viewport()->mapToGlobal(QPoint(8,8))),QPoint(),QPoint(0,120),Qt::NoButton,Qt::NoModifier,Qt::NoScrollPhase,false);
+        QApplication::sendEvent(commonTags->viewport(),&nestedBoundary);
+        QVERIFY(settingsScroll->verticalScrollBar()->value()<beforeNested);
+        const int afterTopBoundary=settingsScroll->verticalScrollBar()->value();
+        commonTags->verticalScrollBar()->setValue(commonTags->verticalScrollBar()->maximum());
+        QWheelEvent nestedBottom(QPointF(8,8),QPointF(commonTags->viewport()->mapToGlobal(QPoint(8,8))),QPoint(),QPoint(0,-120),Qt::NoButton,Qt::NoModifier,Qt::NoScrollPhase,false);
+        QApplication::sendEvent(commonTags->viewport(),&nestedBottom);
+        QVERIFY(settingsScroll->verticalScrollBar()->value()>afterTopBoundary);
         auto groupDDL=settings->findChild<QWidget*>("settingsGroupDDL");settingsScroll->ensureWidgetVisible(groupDDL);QCoreApplication::processEvents();snapshot("settings-ddl");
         navigate(Qt::Key_C);auto ddl=window.findChild<DeadlineWidget*>();QVERIFY(ddl->isVisible());QCOMPARE(responder.count,0);
         const auto now=QDateTime::currentDateTime();
@@ -221,7 +333,7 @@ private slots:
         };
         calendar->setDate(QDate(2026,8,1));QCOMPARE(grid->rowCount(),6);QCOMPARE(grid->item(5,0)->data(DeadlineCalendarWidget::DateRole).toDate(),QDate(2026,8,31));
         calendar->setDate(QDate(2026,10,1));QCOMPARE(grid->rowCount(),5);calendar->setDate(now.date());snapshot("ddl-month");
-        tabs->setCurrentIndex(1);QVERIFY(grid->rowCount()<24);snapshot("ddl-week");
+        tabs->setCurrentIndex(1);QCOMPARE(grid->rowCount(),24);snapshot("ddl-week");
         const auto before=calendar->date();ddl->findChild<QPushButton*>("ddlCalendarNext")->click();QCOMPARE(calendar->date(),before.addDays(7));
         ddl->findChild<QPushButton*>("ddlCalendarToday")->click();QCOMPARE(calendar->date(),QDate::currentDate());
         const QDate calendarDay(2030,7,1);QCOMPARE(calendarDay.dayOfWeek(),1);

@@ -1,0 +1,20 @@
+<view class="page pair-wrap">
+  <view class="pair-brand">Z.T.L</view>
+  <view class="muted" style="margin-bottom:40rpx;">个人云端生产力助手 · 多端配对</view>
+
+  <view class="card">
+    <text class="field-label">个人云端地址</text>
+    <input class="input" value="{{serverUrl}}" bindinput="onUrlInput" placeholder="https://ztl08.cn" />
+
+    <text class="field-label">6 位配对码</text>
+    <view class="faint" style="margin-bottom:8px;">在桌面端“设置 → 云端与应用 → 连接与设备”生成</view>
+    <input class="input" type="number" maxlength="6" value="{{code}}" bindinput="onCodeInput" placeholder="输入 6 位数字" />
+
+    <text class="field-label">设备名称</text>
+    <input class="input" value="{{deviceName}}" bindinput="onNameInput" placeholder="我的微信" />
+
+    <button class="btn btn-primary" style="margin-top:32rpx;" loading="{{busy}}" disabled="{{busy}}" bindtap="onPair">
+      配对并进入 Z.T.L
+    </button>
+  </view>
+</view>

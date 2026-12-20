@@ -25,6 +25,7 @@ private:
     void run(const QJsonObject &request,std::function<void(const QJsonObject &,const QString &)> callback);
     void nextAccount();
     void markPendingSeen(const MailAccount &account);
+    void importCloudMail(qint64 after,qint64 snapshot,const QString &before,const QString &server);
     ProcessWorker worker;
     QList<MailAccount> accounts;
     int index=0,drainBatches=0;
@@ -33,4 +34,7 @@ private:
     QSet<QString> restoring;
     quint64 generation=0;
     bool forceCloudPoll=false;
+    bool serverMailImportStarted=false;
+    QString serverMailImportError;
+    QStringList serverMailAccounts;
 };

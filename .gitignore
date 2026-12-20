@@ -83,6 +83,7 @@ CMakeLists.txt.user*
 /build*/
 /dist/
 /v2-release/
+/v3-release/
 /data/
 /runtime/
 /.qtcreator/

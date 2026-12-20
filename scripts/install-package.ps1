@@ -1,4 +1,4 @@
-param([string]$Stage,[string]$Destination,[string]$Product)
+﻿param([string]$Stage,[string]$Destination,[string]$Product)
 $ErrorActionPreference = 'Stop'
 $stageRoot = [IO.Path]::GetFullPath($Stage).TrimEnd('\')
 $targetRoot = [IO.Path]::GetFullPath($Destination).TrimEnd('\')

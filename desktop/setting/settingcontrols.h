@@ -25,14 +25,14 @@ private:
 class NoWheelComboBox : public QComboBox {
     Q_OBJECT
 public:
-    explicit NoWheelComboBox(QWidget *parent=nullptr):QComboBox(parent){}
+    explicit NoWheelComboBox(QWidget *parent=nullptr):QComboBox(parent){setFocusPolicy(Qt::StrongFocus);}
 protected:
     void wheelEvent(QWheelEvent *event) override { event->ignore(); }
 };
 class NoWheelSpinBox : public QSpinBox {
     Q_OBJECT
 public:
-    explicit NoWheelSpinBox(QWidget *parent=nullptr):QSpinBox(parent){setKeyboardTracking(false);}
+    explicit NoWheelSpinBox(QWidget *parent=nullptr):QSpinBox(parent){setKeyboardTracking(false);setFocusPolicy(Qt::StrongFocus);}
 protected:
     void wheelEvent(QWheelEvent *event) override { event->ignore(); }
 };

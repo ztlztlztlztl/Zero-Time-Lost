@@ -7,6 +7,8 @@ import subprocess
 import time
 import uuid
 import re
+import sqlite3
+from contextlib import closing
 
 
 def atomic(path, data):
@@ -23,6 +25,17 @@ def save(root, state):
     atomic(root / 'deployment.json', json.dumps(state).encode())
 
 
+def encrypted_credentials(root):
+    path = root / 'server/data/ztl.sqlite'
+    if not path.is_file():
+        return False
+    try:
+        with closing(sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)) as db:
+            return db.execute("SELECT 1 FROM meta WHERE key='credential_check'").fetchone() is not None
+    except sqlite3.DatabaseError:
+        return False
+
+
 def rollback(root, runner):
     root = Path(root)
     state = json.loads((root / 'deployment.json').read_text())
@@ -31,6 +44,8 @@ def rollback(root, runner):
     directory = root / 'rollback' / state['id']
     if not directory.is_dir() or directory.is_symlink():
         raise ValueError('Rollback snapshot is missing')
+    if not state.get('encryptedCredentials', False) and encrypted_credentials(root):
+        raise ValueError('Completed credential migration requires compatible recovery; candidate key and database preserved')
     if state['previous']:
         for name in ('server/.env', 'server/compose.yaml'):
             atomic(root / name, (directory / name).read_bytes())
@@ -58,7 +73,8 @@ def apply(root, candidate, runner, health):
             destination = directory / name
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(root / name, destination)
-    state = dict(id=identity, phase='prepared', previous=previous, candidate=candidate.name, updated=int(time.time()))
+    state = dict(id=identity, phase='prepared', previous=previous, candidate=candidate.name, updated=int(time.time()),
+                 encryptedCredentials=encrypted_credentials(root))
     save(root, state)
     try:
         state['phase'] = 'switching'
@@ -97,7 +113,10 @@ def main(request):
         subprocess.run(command + args, cwd=root, shell=True, check=True, timeout=240)
     def health():
         values = dict(line.split('=', 1) for line in (root / 'server/.env').read_text().splitlines() if '=' in line)
-        context = ssl.create_default_context(cafile=str(root / 'server/certs/ca.crt'))
+        context = ssl.create_default_context()
+        ca_file = root / 'server/certs/ca.crt'
+        if ca_file.is_file():
+            context.load_verify_locations(cafile=str(ca_file))
         context.check_hostname = False  # Loopback, still verifies the deployment CA.
         for attempt in range(20):
             try:

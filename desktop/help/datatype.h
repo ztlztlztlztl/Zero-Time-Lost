@@ -24,6 +24,7 @@ struct MailBrief {
     qint64 timestamp; // 收件时间
     bool isRead; // 本地阅读状态
     bool starred = false;
+    bool legacy = false;
 
     MailBrief() : timestamp(0), isRead(false){}
 
@@ -46,6 +47,7 @@ struct MailBrief {
         dateSource=query.value("date_source").toString();if(dateSource.isEmpty())dateSource="header";
         isRead = query.value("isRead").toBool();
         starred = query.value("starred").toBool();
+        legacy = uid.startsWith("legacy:");
     }
 
     QVariantList toBindValues() const {

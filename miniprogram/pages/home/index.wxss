@@ -1,0 +1,31 @@
+.hero-time {
+  font-size: 48px;
+  font-weight: 400;
+  color: var(--text);
+  line-height: 1.2;
+  margin-top: 8px;
+}
+.ddl-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.ddl-row:last-child { border-bottom: 0; }
+.check-box {
+  box-sizing: border-box;
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  border: 1px solid var(--primary);
+  color: var(--primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.ddl-row > view {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

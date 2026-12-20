@@ -1,0 +1,9 @@
+{
+  "desc": "Z.T.L 个人小程序",
+  "rules": [
+    {
+      "action": "disallow",
+      "page": "*"
+    }
+  ]
+}

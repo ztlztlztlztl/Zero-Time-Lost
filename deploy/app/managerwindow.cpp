@@ -63,6 +63,47 @@ ManagerWindow::ManagerWindow(QWidget *parent) : QWidget(parent), worker(this), o
     form->addRow("私钥口令", passphrase);
     form->addRow("镜像源前缀", imagePrefix);
     body->addWidget(server);
+    auto tlsGroup = new QGroupBox("HTTPS 域名与 SSL 证书");
+    auto tf = new QFormLayout(tlsGroup);
+    tlsMode = new QComboBox;
+    tlsMode->setObjectName("managerTlsMode");
+    tlsMode->addItems({"自签 IP 证书（无域名时使用）", "Let's Encrypt 免费证书（推荐 · 自动续期）", "手动上传 .pem / .key 证书"});
+    domain = edit("managerDomain", "例如：ztl08.cn（留空则使用上方服务器地址）");
+    certPem = edit("managerCertPem", "仅手动上传模式：选择 .pem 证书文件");
+    certKey = edit("managerCertKey", "仅手动上传模式：选择 .key 私钥文件");
+    auto pemRow = new QHBoxLayout;
+    pemRow->addWidget(certPem);
+    auto pemBtn = new QPushButton("选择 .pem");
+    pemRow->addWidget(pemBtn);
+    auto keyCertRow = new QHBoxLayout;
+    keyCertRow->addWidget(certKey);
+    auto keyCertBtn = new QPushButton("选择 .key");
+    keyCertRow->addWidget(keyCertBtn);
+    auto updateTlsBtn = new QPushButton("单独申请／热更新 SSL 证书");
+    updateTlsBtn->setObjectName("managerUpdateTls");
+    tf->addRow("证书模式", tlsMode);
+    tf->addRow("HTTPS 域名", domain);
+    tf->addRow("证书 (.pem)", pemRow);
+    tf->addRow("私钥 (.key)", keyCertRow);
+    tf->addRow(updateTlsBtn);
+    body->addWidget(tlsGroup);
+    connect(pemBtn, &QPushButton::clicked, this, [this] {
+        auto p = QFileDialog::getOpenFileName(this, "选择 SSL 证书 (.pem/.crt)", {}, "证书 (*.pem *.crt)");
+        if (!p.isEmpty()) certPem->setText(p);
+    });
+    connect(keyCertBtn, &QPushButton::clicked, this, [this] {
+        auto p = QFileDialog::getOpenFileName(this, "选择 SSL 私钥 (.key)", {}, "私钥 (*.key *.pem)");
+        if (!p.isEmpty()) certKey->setText(p);
+    });
+    connect(updateTlsBtn, &QPushButton::clicked, this, [this] { start("update-tls"); });
+    connect(host, &QLineEdit::textChanged, this, [this](const QString &text) {
+        const QString t = text.trimmed();
+        if (!t.isEmpty() && !QRegularExpression("^[0-9.:\\[\\]]+$").match(t).hasMatch() && t.contains('.')) {
+            tlsMode->setCurrentIndex(1);
+            if (domain->text().trimmed().isEmpty())
+                domain->setText(t);
+        }
+    });
     connect(keyButton, &QPushButton::clicked, this, [this] {
         auto p = QFileDialog::getOpenFileName(this, "选择 SSH 私钥");
         if (!p.isEmpty())
@@ -273,6 +314,13 @@ void ManagerWindow::start(const QString &name) {
     if (name == "download-release") {
         r["url"] = url->text().trimmed();
         r["sha256"] = sha->text().trimmed();
+    }
+    if (name == "deploy" || name == "update-tls") {
+        const int idx = tlsMode ? tlsMode->currentIndex() : 0;
+        r["tlsMode"] = idx == 1 ? "letsencrypt" : idx == 2 ? "custom" : "self-signed";
+        r["domain"] = domain ? domain->text().trimmed() : QString();
+        r["certPem"] = certPem ? certPem->text().trimmed() : QString();
+        r["certKey"] = certKey ? certKey->text().trimmed() : QString();
     }
     if (name == "deploy") {
         if (!releaseReady) {

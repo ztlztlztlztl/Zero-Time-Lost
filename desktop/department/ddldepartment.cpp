@@ -41,14 +41,9 @@ TaskDaySummary DDLDepartment::daySummary(const QDate &today) const {
         const auto date=o.due.toLocalTime().date();
         if(date==today)++result.today;else if(date==today.addDays(1))++result.tomorrow;
     }
-    // Past recurring instances are omitted from the existing agenda. Count the
-    // outstanding single tasks retained there, without expanding years of history.
-    for(const auto &t:repo->all()){
-        if(t["type"].toString("ddl")!="ddl"||t["repeat"]!="none"||!t["hasDue"].toBool())continue;
-        const auto start=QDateTime::fromString(t["due"].toString(),Qt::ISODate);
-        const auto o=occurrence(t,start.toString(Qt::ISODate),start);
-        if(!o.done&&!o.deleted&&!o.paused&&o.due.isValid()&&o.due.toLocalTime().date()<today)++result.overdue;
-    }
+    const QDateTime cutoff(today.addDays(-1), QTime(23, 59, 59, 999));
+    for(const auto &o:overdueOccurrences(cutoff,365))
+        if(o.due.toLocalTime().date()<today)++result.overdue;
     return result;
 }
 QJsonObject DDLDepartment::task(const QString &id) const {
@@ -256,6 +251,60 @@ QList<TaskOccurrence> DDLDepartment::listOccurrences(const QDateTime &now,bool s
     }
     std::stable_sort(result.begin(),result.end(),earlier);return result;
 }
+QList<TaskOccurrence> DDLDepartment::overdueOccurrences(const QDateTime &now,int lookbackDays) const {
+    QList<TaskOccurrence> result;
+    for(const auto &t:repo->all()){
+        if(t["deleted"].toBool()||t["paused"].toBool()||t["type"].toString("ddl")!="ddl"||!t["hasDue"].toBool())continue;
+        const auto start=QDateTime::fromString(t["due"].toString(),Qt::ISODate);
+        if(!start.isValid())continue;
+        if(t["repeat"]=="none"){
+            const auto o=occurrence(t,start.toString(Qt::ISODate),start);
+            if(o.isDDL()&&!o.done&&!o.deleted&&!o.paused&&o.due.isValid()&&o.due<=now)result.append(o);
+            continue;
+        }
+        const auto zone=taskZone(t);const auto localStart=start.toTimeZone(zone);const auto localToday=now.toTimeZone(zone).date();
+        QDate end=localToday;
+        if(t["countLimited"].toBool()){const auto last=Recurrence::last(t);if(!last.isValid())continue;end=qMin(end,last);}
+        if(t.contains("until")){const auto u=QDate::fromString(t["until"].toString(),Qt::ISODate);if(u.isValid()&&u<end)end=u;}
+        QSet<QString> seen;
+        for(auto day=qMax(localStart.date(),localToday.addDays(-lookbackDays));day<=end;day=day.addDays(1)){
+            if(!scheduled(t,day))continue;
+            const auto key=day.toString(Qt::ISODate);seen.insert(key);
+            const auto o=occurrence(t,key,QDateTime(day,localStart.time(),zone));
+            if(!o.done&&!o.deleted&&!o.paused&&o.due.isValid()&&o.due<=now)result.append(o);
+        }
+        const auto instances=t["instances"].toObject();
+        for(auto it=instances.begin();it!=instances.end();++it){
+            if(seen.contains(it.key()))continue;
+            const auto day=QDate::fromString(it.key(),Qt::ISODate);
+            if(!scheduled(t,day))continue;
+            const auto o=occurrence(t,it.key(),QDateTime(day,localStart.time(),zone));
+            if(!o.done&&!o.deleted&&!o.paused&&o.due.isValid()&&o.due<=now)result.append(o);
+        }
+    }
+    std::stable_sort(result.begin(),result.end(),earlier);
+    return result;
+}
+bool DDLDepartment::rescheduleOccurrence(const TaskOccurrence &item,const QDateTime &newStart,const QDateTime &newDue){
+    if(!newDue.isValid()){message="时间无效";return false;}
+    if(item.isInterval()){
+        if(!newStart.isValid()||newStart>=newDue||newStart.toLocalTime().date()!=newDue.toLocalTime().date()){
+            message="区间事务的开始和结束须在同一天，且开始早于结束";return false;
+        }
+    }
+    const auto before=task(item.taskId);
+    if(before.isEmpty()){message="原事务已不存在";return false;}
+    QJsonObject patch{{"due",newDue.toString(Qt::ISODate)}};
+    if(item.isInterval())patch["start"]=newStart.toString(Qt::ISODate);
+    if(item.repeat=="none"){
+        if(!update(item.taskId,patch))return false;
+        remember({before},{task(item.taskId)},{},"拖动调整时间");
+        return true;
+    }
+    if(!setOccurrence(item.taskId,item.key,patch))return false;
+    remember({before},{task(item.taskId)},{},"拖动调整本次时间");
+    return true;
+}
 void DDLDepartment::checkReminders(qint64 now) {
     const auto time=QDateTime::fromSecsSinceEpoch(now);
     if(!purgeExpired(time))return;
@@ -342,6 +391,10 @@ bool DDLDepartment::undo(){
         if(after.isEmpty()){restored.append(before);continue;}
         if(current.isEmpty()){message="事务已删除，不能撤销完成";return false;}
         for(const auto &field:{"until","repeat","countLimit","identityRoot"})if(current.value(field)!=after.value(field)){message="循环已重新安排，不能撤销此前的操作";return false;}
+        if(current["repeat"]=="none"){
+            if(before["start"]!=after["start"])current["start"]=before["start"];
+            if(before["due"]!=after["due"])current["due"]=before["due"];
+        }
         auto state=current["instances"].toObject();const auto oldStates=before["instances"].toObject(),newStates=after["instances"].toObject();
         QSet<QString> keys;for(auto it=oldStates.begin();it!=oldStates.end();++it)keys.insert(it.key());for(auto it=newStates.begin();it!=newStates.end();++it)keys.insert(it.key());
         for(const auto &key:keys){const auto old=oldStates[key].toObject(),next=newStates[key].toObject();auto actual=state[key].toObject();

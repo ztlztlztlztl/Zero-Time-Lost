@@ -10,11 +10,12 @@ class NavigationRail : public QWidget {
     explicit NavigationRail(QWidget *parent = nullptr);
     void setCurrent(int page);
     void setCompact(bool compact);
+    bool isCompact() const { return compact; }
     void setCloudStatus(const QString &message = {});
     int currentPage() const { return current; }
   signals:
     void pageRequested(int page);
-    void lockRequested();
+    void compactToggled(bool compact);
   protected:
     void paintEvent(QPaintEvent *) override;
     void resizeEvent(QResizeEvent *) override;
@@ -24,11 +25,13 @@ class NavigationRail : public QWidget {
     void arrange();
     void settle();
     QList<QAbstractButton *> buttons;
-    QAbstractButton *lockButton;
+    QAbstractButton *toggleButton = nullptr;
     QLabel *brand, *cloud;
     QVariantAnimation motion;
     qreal selectionY = 108;
     int current = 0;
     bool compact = false;
+    enum class CloudState { Disabled, Waiting, Healthy, Conflict, Error };
+    CloudState cloudState = CloudState::Waiting;
     QString cloudMessage;
 };

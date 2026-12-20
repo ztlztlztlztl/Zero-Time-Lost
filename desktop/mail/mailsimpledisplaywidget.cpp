@@ -74,7 +74,9 @@ MailSimpleDisplayWidget::MailSimpleDisplayWidget(QWidget *parent):QWidget(parent
         if(!row||tabs->currentIndex()==3)return;
         const int i=rows->indexOfTopLevelItem(row);if(i<0||i>=visible.size())return;
         const auto mail=visible[i];const auto owner=MailAccountManager::getInstance()->getMailAcc(mail.ownerEmail);
-        emit readRequest(owner,mail);MailManager::getInstance()->checkMail(mail.ownerEmail,mail.uid);
+        emit readRequest(owner,mail);
+        if (!MailManager::getInstance()->isReadOnly(mail.ownerEmail,mail.uid))
+            MailManager::getInstance()->checkMail(mail.ownerEmail,mail.uid);
     };
     connect(rows,&QTreeWidget::itemDoubleClicked,this,open);
     for(const auto key:{Qt::Key_Return,Qt::Key_Enter}){auto enter=new QShortcut(QKeySequence(key),rows);enter->setContext(Qt::WidgetShortcut);connect(enter,&QShortcut::activated,this,[this,open]{open(rows->currentItem(),0);});}
@@ -107,13 +109,18 @@ void MailSimpleDisplayWidget::reload(){
     rows->setVisible(!visible.isEmpty());empty->setVisible(visible.isEmpty());
     for(const auto &mail:visible){
         auto row=new QTreeWidgetItem(rows);row->setText(0,mail.subject.isEmpty()?"（无主题）":mail.subject);row->setSizeHint(0,QSize(0,76));
-        const auto accountName=MailAccountManager::getInstance()->getAddressName(mail.ownerEmail);
+        const bool readOnly=MailManager::getInstance()->isReadOnly(mail.ownerEmail,mail.uid);
+        const auto accountName=readOnly?(mail.legacy?QStringLiteral("旧账号 · 只读"):QStringLiteral("云端归档 · 只读")):
+                                          MailAccountManager::getInstance()->getAddressName(mail.ownerEmail);
         row->setData(0,SenderRole,mail.sender);row->setData(0,AccountRole,accountName);row->setData(0,UnreadRole,!trash&&!mail.isRead);row->setData(0,StarRole,!trash&&mail.starred);row->setData(0,TimestampRole,mail.timestamp);row->setData(0,TrashRole,trash);
         const auto detail=trash?mail.subject:mail.subject+"\n发件人："+mail.sender+"\n收件账号："+accountName+" <"+mail.ownerEmail+">\n"+mail.dateText();
         for(int c=0;c<3;++c){row->setToolTip(c,detail);row->setData(c,Qt::AccessibleTextRole,detail);}
         const auto id=mail.ownerEmail+"/"+mail.uid;row->setData(0,Qt::UserRole,id);
         auto actions=new QWidget;actions->setObjectName("mailRowActions");auto buttons=new QHBoxLayout(actions);buttons->setContentsMargins(8,8,8,8);buttons->setSpacing(8);buttons->addStretch();
-        if(trash){
+        if(readOnly){
+            auto archive=new QLabel(mail.legacy?QStringLiteral("旧账号邮件 · 只读"):QStringLiteral("只读"));
+            archive->setObjectName("mailReadOnly");archive->setAlignment(Qt::AlignCenter);buttons->addWidget(archive);
+        }else if(trash){
             auto restore=new MailStyle::Button(pendingRestores.contains(id)?"恢复中…":"恢复");restore->setObjectName("mailRestore");restore->setEnabled(!pendingRestores.contains(id));buttons->addWidget(restore);
             connect(restore,&QPushButton::clicked,this,[this,mail,id,restore]{pendingRestores.insert(id);restore->setEnabled(false);restore->setText("恢复中…");emit restoreRequest(mail.ownerEmail,mail.uid);});
         }else{

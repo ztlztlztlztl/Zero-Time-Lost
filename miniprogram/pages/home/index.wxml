@@ -1,0 +1,55 @@
+<view class="page">
+  <view class="card">
+    <view class="row">
+      <view>
+        <view class="muted">{{dateText}}</view>
+        <view class="hero-time">{{timeText}}</view>
+      </view>
+      <view style="text-align:right;" wx:if="{{weather.city}}">
+        <view class="muted">{{weather.city}}</view>
+        <view style="font-size:24px;font-weight:300;">{{weather.temp}}°</view>
+        <view class="faint">{{weather.text}}</view>
+      </view>
+    </view>
+  </view>
+
+  <view class="card-overdue" wx:if="{{overdueCount > 0}}" bindtap="goCalendar">
+    <view class="row">
+      <text style="color:var(--danger);font-weight:600;">⚠ 有 {{overdueCount}} 项已逾期 DDL</text>
+      <text class="faint">前往处理 ›</text>
+    </view>
+  </view>
+
+  <view class="card-overdue" wx:if="{{agendaError}}">
+    <view>{{agendaError}}</view>
+    <button class="btn btn-sm" bindtap="loadData">重试</button>
+  </view>
+
+  <view class="card">
+    <view class="row" style="margin-bottom:12rpx;">
+      <text style="font-weight:600;">今日待办 ({{todayItems.length}})</text>
+      <text class="faint" bindtap="goCalendar">全部日程 ›</text>
+    </view>
+    <view wx:if="{{todayItems.length === 0 && !agendaError}}" class="muted">今日暂无待办 DDL</view>
+    <view class="ddl-row" wx:for="{{todayItems}}" wx:key="identity">
+      <view class="check-box" data-id="{{item.taskId}}" data-key="{{item.key}}" bindtap="completeDdl">
+        <text wx:if="{{item.done}}">✓</text>
+      </view>
+      <view style="flex:1;">
+        <view>{{item.title}}</view>
+        <view class="faint" wx:if="{{item.dueText}}">截止 {{item.dueText}}</view>
+      </view>
+    </view>
+  </view>
+
+  <view class="card" bindtap="goMail">
+    <view class="row">
+      <text style="font-weight:600;">未读邮件</text>
+      <text class="badge" style="color:var(--warning);background:var(--warning-bg);">{{unreadMail}} 封未读（已过滤静音）</text>
+    </view>
+  </view>
+
+  <view style="text-align:center;margin-top:32rpx;">
+    <text class="faint" bindtap="unpair">切换服务器 / 重新配对</text>
+  </view>
+</view>

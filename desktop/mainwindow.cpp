@@ -1,3 +1,4 @@
+#include "chat/chatwidget.h"
 #include "mainwindow.h"
 #include "appcontext.h"
 #include "homewidget.h"
@@ -15,6 +16,7 @@
 #include "navigationrail.h"
 #include "uimotion.h"
 #include "uistyle.h"
+#include "wheelguard.h"
 #include <QtWidgets>
 #ifdef Q_OS_WIN
 #ifndef NOMINMAX
@@ -26,6 +28,7 @@
 MainWindow::MainWindow(AppContext *context,QWidget *parent):QMainWindow(parent),app(context){
     setWindowTitle("Z.T.L");setMinimumSize(760,560);resize(1180,760);
     setStyleSheet(UiStyle::sheet);
+    WheelGuard::install(qApp);
     UiMotion::install();
     localData = new LocalDataService(this);
     auto shell = new QWidget; shell->setObjectName("appShell");
@@ -34,10 +37,10 @@ MainWindow::MainWindow(AppContext *context,QWidget *parent):QMainWindow(parent),
     stack = new QStackedWidget; stack->setObjectName("appPages");
     shellLayout->addWidget(navigation); shellLayout->addWidget(stack,1); setCentralWidget(shell);
     connect(navigation,&NavigationRail::pageRequested,this,&MainWindow::navigate);
-    connect(navigation,&NavigationRail::lockRequested,this,&MainWindow::lock);
+    connect(navigation,&NavigationRail::compactToggled,this,[](bool c){QSettings s;s.setValue("sidebarCompact",c);s.setValue("sidebarUserPinned",true);});
     connect(stack,&QStackedWidget::currentChanged,navigation,&NavigationRail::setCurrent);
-    home=new HomeWidget(&app->home);settings=new SettingWidget;mail=new MailWidget(&app->mail);ddl=new DeadlineWidget(&app->ddl);notes=new NoteWidget(&app->notes);
-    stack->addWidget(home);stack->addWidget(mail);stack->addWidget(ddl);stack->addWidget(notes);stack->addWidget(settings);
+    home=new HomeWidget(&app->home);settings=new SettingWidget;mail=new MailWidget(&app->mail);ddl=new DeadlineWidget(&app->ddl);notes=new NoteWidget(&app->notes);chat=new ChatWidget;
+    stack->addWidget(home);stack->addWidget(mail);stack->addWidget(ddl);stack->addWidget(notes);stack->addWidget(chat);stack->addWidget(settings);
     connect(home,&HomeWidget::ddlRequested,this,[this](const QDate &date){navigate(2);ddl->showDay(date);});
     connect(home,&HomeWidget::calendarItemRequested,this,[this](const QString &identity,const QDate &date){navigate(2);ddl->showItem(identity,date);});
     connect(home,&HomeWidget::mailRequested,this,[this]{navigate(1);mail->showUnread();});
@@ -48,11 +51,11 @@ MainWindow::MainWindow(AppContext *context,QWidget *parent):QMainWindow(parent),
     connect(MailManager::getInstance(),&MailManager::changed,this,&MainWindow::refreshHomeSummary);
     connect(qApp,&QGuiApplication::applicationStateChanged,this,[this](Qt::ApplicationState state){
         if(state==Qt::ApplicationActive){app->ddl.resyncTime();refreshHomeSummary();}
-        else if(app->notes.unlocked())lock();
+        else if(app->notes.unlocked()||app->notes.hasSecretSession())lock();
     });
     app->clock.every("home-summary",60,[this]{refreshHomeSummary();});refreshHomeSummary();
-    const QStringList names{"Home","Mail","Calendar","Note","设置"};
-    const QStringList shortcuts{"Alt+H","Alt+M","Alt+C","Alt+N","Alt+S"};
+    const QStringList names{"Home","Mail","Calendar","Note","Chat","设置"};
+    const QStringList shortcuts{"Alt+H","Alt+M","Alt+C","Alt+N","Alt+A","Alt+S"};
     for(int i=0;i<names.size();++i){
         auto action=new QAction(names[i],this);action->setShortcut(QKeySequence(shortcuts[i]));action->setShortcutContext(Qt::ApplicationShortcut);addAction(action);
         connect(action,&QAction::triggered,this,[this,i]{navigate(i);});
@@ -63,7 +66,6 @@ MainWindow::MainWindow(AppContext *context,QWidget *parent):QMainWindow(parent),
     tray=new QSystemTrayIcon(style()->standardIcon(QStyle::SP_ComputerIcon),this);tray->setToolTip("Z.T.L");
     auto trayMenu=new QMenu(this);auto open=trayMenu->addAction("打开");connect(open,&QAction::triggered,this,[this]{openFromTray();});
     auto sync=trayMenu->addAction("立即收信");connect(sync,&QAction::triggered,&app->mail,[this]{app->mail.mailPolling(true);});
-    auto privacy=trayMenu->addAction("立即锁定秘密");connect(privacy,&QAction::triggered,this,&MainWindow::lock);
     auto exit=trayMenu->addAction("退出");connect(exit,&QAction::triggered,this,[this]{quitting=true;close();});tray->setContextMenu(trayMenu);
     connect(tray,&QSystemTrayIcon::activated,this,[this](auto reason){if(reason==QSystemTrayIcon::DoubleClick){openFromTray();}});
     if(QSystemTrayIcon::isSystemTrayAvailable())tray->show();
@@ -101,12 +103,13 @@ MainWindow::MainWindow(AppContext *context,QWidget *parent):QMainWindow(parent),
     activity.start();qApp->installEventFilter(this);qApp->installNativeEventFilter(this);
     app->clock.every("privacy",10,[this]{
         const int minutes=QSettings().value("idleMinutes",5).toInt();
-        if(minutes>0&&activity.elapsed()>minutes*60000&&app->notes.unlocked())lock();
+        if(minutes>0&&activity.elapsed()>minutes*60000&&(app->notes.unlocked()||app->notes.hasSecretSession()))lock();
     });
     app->clock.every("calendar-resync",30,[this]{app->ddl.resyncTime();});
     app->clock.every("ddl-view",60,[this]{if(stack->currentWidget()==ddl)ddl->refresh();});
     auto geometry=QSettings().value("geometry").toByteArray();if(!geometry.isEmpty())restoreGeometry(geometry);
     setWindowState(Qt::WindowStates(QSettings().value("windowState",int(windowState())).toInt()) & (Qt::WindowMaximized|Qt::WindowFullScreen));
+    if(QSettings().value("sidebarUserPinned",false).toBool())navigation->setCompact(QSettings().value("sidebarCompact",false).toBool());
     stack->setCurrentWidget(home);
 #ifdef Q_OS_WIN
     WTSRegisterSessionNotification(reinterpret_cast<HWND>(winId()),NOTIFY_FOR_THIS_SESSION);
@@ -173,8 +176,9 @@ MainWindow::~MainWindow(){
 void MainWindow::navigate(int page){
     if(page<0||page>=stack->count())return;
     if(stack->currentIndex()==3&&page!=3&&!notes->prepareLeave())return;
-    if(page!=3&&app->notes.unlocked())app->notes.lock();
-    if(page==4)settings->resetUI();
+    if(page!=3&&(app->notes.unlocked()||app->notes.hasSecretSession()))app->notes.lock();
+    if(page==4)chat->refreshHistory();
+    if(page==5)settings->resetUI();
     const bool changed=stack->currentIndex()!=page;
     stack->setCurrentIndex(page);
     if(changed)UiMotion::install()->reveal(stack->currentWidget());
@@ -182,7 +186,7 @@ void MainWindow::navigate(int page){
 }
 void MainWindow::resizeEvent(QResizeEvent *event) {
     QMainWindow::resizeEvent(event);
-    if(navigation)navigation->setCompact(width()<1080);
+    if(navigation&&!QSettings().value("sidebarUserPinned",false).toBool())navigation->setCompact(width()<1080);
 }
 void MainWindow::refreshHomeSummary(){
     const auto today=QDate::currentDate();const auto counts=app->ddl.daySummary(today);
@@ -230,7 +234,7 @@ void MainWindow::openFromTray(){
 }
 void MainWindow::showHelp(){
     QMessageBox::information(this,"Z.T.L · 使用说明",
-        "Alt+H 首页 · Alt+M 邮件 · Alt+C Calendar · Alt+N 私人信息\nAlt+S 设置 · Alt+L 立即锁定秘密 · F11 全屏 · F1 帮助\n"
+        "Alt+H 首页 · Alt+M 邮件 · Alt+C Calendar · Alt+N 私人信息 · Alt+A 智能助手\nAlt+S 设置 · Alt+L 立即锁定秘密 · F11 全屏 · F1 帮助\n"
         "Ctrl+N 在事务/Note新增；Ctrl+F检索。\n邮件删除仅进入本地回收站，不影响服务器。\n"
         "每日/每周事务按日期生成实例，完成本次不结束循环。\nNote：纸条双击展开，书签单击选中、点击编辑展开、双击小卡片打开；秘密双击验证密码。\nNote 删除需要确认，确认后永久删除。\n"
         "请用托盘菜单退出；程序真正退出后不会提醒。\n详细使用说明请阅读 instruct.md。");

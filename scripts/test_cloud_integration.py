@@ -1,12 +1,14 @@
 """Run Qt sync against a disposable real HTTPS backend, including offline retry."""
 import datetime
 import argparse
+import base64
 import ipaddress
 import json
 import os
 from pathlib import Path
 import secrets
 import socket
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -55,6 +57,7 @@ def main():
         config = directory / "config.json"
         config.write_text(json.dumps(dict(port=port, token=token, ca=str(pem))), encoding="utf-8")
         env = os.environ.copy()
+        env["ZTL_CREDENTIAL_KEY"] = base64.urlsafe_b64encode(os.urandom(32)).decode()
         if os.name == "nt":
             env.setdefault("ZTL_TEST_TLS_BACKEND", "schannel")
         env.update(ZTL_DB=str(directory / "test.sqlite"), ZTL_TOKEN=token,
@@ -75,6 +78,25 @@ def main():
                     time.sleep(.1)
             else:
                 raise RuntimeError("test server did not start")
+            db = sqlite3.connect(directory / "test.sqlite")
+            try:
+                db.execute(
+                    "INSERT INTO mail(address,id,payload) VALUES(?,?,?)",
+                    ("old@example.test", "old-validity:3", json.dumps({
+                        "id": "old-validity:3", "from": "archive@example.test",
+                        "subject": "V2 archived message", "date": 1700000000,
+                    })),
+                )
+                db.commit()
+                for account_index, address in enumerate(("qa-a@example.test", "qa-b@example.test")):
+                    for uid in range(1, 26):
+                        mail_id = f"qa-validity:{uid}"
+                        db.execute("INSERT INTO mail(address,id,payload) VALUES(?,?,?)", (
+                            address, mail_id, json.dumps({"id": mail_id, "from": "qa@example.test",
+                                "subject": f"QA {account_index}-{uid}", "date": 1800000000 + uid * 2 + account_index})))
+                db.commit()
+            finally:
+                db.close()
             result = subprocess.run([str(executable), "-o", str(ROOT / "build/cloud-integration-results.txt") + ",txt"],
                 cwd=ROOT, env=env, timeout=180, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             output = (ROOT / "build/cloud-integration-results.txt").read_text(encoding="utf-8", errors="replace")

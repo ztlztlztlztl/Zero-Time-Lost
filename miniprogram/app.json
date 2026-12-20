@@ -1,0 +1,57 @@
+{
+  "pages": [
+    "pages/pair/index",
+    "pages/home/index",
+    "pages/calendar/index",
+    "pages/mail/index",
+    "pages/note/index",
+    "pages/chat/index"
+  ],
+  "window": {
+    "backgroundTextStyle": "dark",
+    "navigationBarBackgroundColor": "#ffffff",
+    "navigationBarTitleText": "Z.T.L",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#f3f6f9"
+  },
+  "tabBar": {
+    "color": "#526573",
+    "selectedColor": "#1e5f86",
+    "backgroundColor": "#ffffff",
+    "borderStyle": "white",
+    "list": [
+      {
+        "pagePath": "pages/home/index",
+        "text": "今日",
+        "iconPath": "assets/tabs/home.png",
+        "selectedIconPath": "assets/tabs/home-active.png"
+      },
+      {
+        "pagePath": "pages/calendar/index",
+        "text": "日历",
+        "iconPath": "assets/tabs/calendar.png",
+        "selectedIconPath": "assets/tabs/calendar-active.png"
+      },
+      {
+        "pagePath": "pages/mail/index",
+        "text": "邮件",
+        "iconPath": "assets/tabs/mail.png",
+        "selectedIconPath": "assets/tabs/mail-active.png"
+      },
+      {
+        "pagePath": "pages/note/index",
+        "text": "Note",
+        "iconPath": "assets/tabs/note.png",
+        "selectedIconPath": "assets/tabs/note-active.png"
+      },
+      {
+        "pagePath": "pages/chat/index",
+        "text": "Chat",
+        "iconPath": "assets/tabs/chat.png",
+        "selectedIconPath": "assets/tabs/chat-active.png"
+      }
+    ]
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json"
+}

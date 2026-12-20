@@ -29,6 +29,7 @@ private:
     DDLDepartment *dept;
     AdvancedFilter filter;
     QPushButton *filterButton;
+    QPushButton *overdueBadge=nullptr;
     void toggleFilter();
     QTabBar *tabs;
     DeadlineAgendaWidget *agenda;

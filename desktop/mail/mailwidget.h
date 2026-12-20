@@ -23,7 +23,7 @@ private:
     QStackedWidget *pages;
     QGridLayout *toolbar;
     QWidget *draftActions,*mailActions;
-    QPushButton *backButton,*starButton,*deleteButton,*taskButton,*noteButton;
+    QPushButton *backButton,*starButton,*muteButton=nullptr,*deleteButton,*taskButton,*noteButton;
     QLabel *syncStatus;
     MailBrief selected;
     QString bodyError,temporaryBody;

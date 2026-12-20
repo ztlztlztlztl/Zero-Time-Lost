@@ -1,4 +1,5 @@
 #include "uipalette.h"
+#include "cloudconnection.h"
 #include "pageheader.h"
 #include "mailwidget.h"
 #include "mailmanager.h"
@@ -16,7 +17,7 @@ MailWidget::MailWidget(MailGetService *department,QWidget *parent):QWidget(paren
     draftActions=new QWidget;auto drafts=new QHBoxLayout(draftActions);drafts->setContentsMargins(0,0,0,0);drafts->setSpacing(10);
     taskButton=new MailStyle::Button("转为事务",true);taskButton->setObjectName("mailToTask");noteButton=new MailStyle::Button("保存纸条",true);noteButton->setObjectName("mailToNote");drafts->addWidget(taskButton);drafts->addWidget(noteButton);
     mailActions=new QWidget;auto actions=new QHBoxLayout(mailActions);actions->setContentsMargins(0,0,0,0);actions->setSpacing(10);
-    starButton=new MailStyle::Button("收藏",true);starButton->setObjectName("mailStar");deleteButton=new MailStyle::Button("删除",true);deleteButton->setObjectName("mailReadingDelete");deleteButton->setProperty("danger",true);actions->addWidget(starButton);actions->addWidget(deleteButton);
+    starButton=new MailStyle::Button("收藏",true);starButton->setObjectName("mailStar");muteButton=new MailStyle::Button("静音发件人",true);muteButton->setObjectName("mailMuteSender");deleteButton=new MailStyle::Button("删除",true);deleteButton->setObjectName("mailReadingDelete");deleteButton->setProperty("danger",true);actions->addWidget(starButton);actions->addWidget(muteButton);actions->addWidget(deleteButton);
     arrangeToolbar();
     auto bodyPage=new QWidget;bodyPage->setObjectName("mailBodyPage");auto bodyLayout=new QVBoxLayout(bodyPage);bodyLayout->setContentsMargins(0,0,0,0);
     m_mailBodyReader=new MailBodyReader;bodyLayout->addWidget(m_mailBodyReader);right->addWidget(bodyPage,1);pages->addWidget(reading);
@@ -27,6 +28,27 @@ MailWidget::MailWidget(MailGetService *department,QWidget *parent):QWidget(paren
     });
     auto backKey=new QShortcut(QKeySequence(Qt::Key_Escape),reading);backKey->setContext(Qt::WidgetWithChildrenShortcut);connect(backKey,&QShortcut::activated,backButton,&QPushButton::click);
     connect(starButton,&QPushButton::clicked,this,[this]{if(!MailManager::getInstance()->setStar(selected.ownerEmail,selected.uid,!selected.starred))return;selected.starred=!selected.starred;starButton->setText(selected.starred?"取消收藏":"收藏");});
+    connect(muteButton,&QPushButton::clicked,this,[this]{
+        QString addr=selected.sender.trimmed().toLower();
+        const int lt=addr.lastIndexOf('<'),gt=addr.lastIndexOf('>');
+        if(lt>=0&&gt>lt)addr=addr.mid(lt+1,gt-lt-1).trimmed();
+        addr.remove('"');
+        if(addr.isEmpty())return;
+        auto *mgr=MailManager::getInstance();
+        auto patterns=mgr->mutedPatterns();
+        const bool currentlyMuted=mgr->isMutedSender(selected.sender);
+        if(currentlyMuted){
+            patterns.removeAll(addr);
+            mgr->setMutedPatterns(patterns);
+            muteButton->setText("静音发件人");
+            if(CloudConnection::enabled())CloudConnection::instance()->requestMethod("DELETE","/v1/mail/mutes/"+addr,{},[](const QJsonObject&,const QString&){});
+        }else{
+            patterns.append(addr);
+            mgr->setMutedPatterns(patterns);
+            muteButton->setText("取消静音");
+            if(CloudConnection::enabled())CloudConnection::instance()->requestMethod("POST","/v1/mail/mutes",{{"pattern",addr},{"kind","email"}},[](const QJsonObject&,const QString&){});
+        }
+    });
     connect(deleteButton,&QPushButton::clicked,this,[this]{if(MailManager::getInstance()->deleteMail(selected.ownerEmail,selected.uid))backButton->click();});
     connect(m_mailSimpleDisplay,&MailSimpleDisplayWidget::refreshRequest,department,[department]{department->mailPolling(true);});
     connect(m_mailSimpleDisplay,&MailSimpleDisplayWidget::historyRequest,department,&MailGetService::mailHistory);
@@ -35,7 +57,9 @@ MailWidget::MailWidget(MailGetService *department,QWidget *parent):QWidget(paren
     connect(department,&MailGetService::pollingOver,this,[this]{m_mailSimpleDisplay->enablePollingBtn();});
     connect(department,&MailGetService::status,this,[this](const QString &message){syncStatus->setText(message.isEmpty()?"就绪":QString(message).replace('\n',' '));syncStatus->setToolTip(message);});
     connect(m_mailSimpleDisplay,&MailSimpleDisplayWidget::readRequest,this,[this](const MailAccount &,const MailBrief &brief){
-        selected=brief;MailManager::getInstance()->pinBody(brief.ownerEmail,brief.uid);pages->setCurrentIndex(1);starButton->setText(brief.starred?"取消收藏":"收藏");requestBody();backButton->setFocus();
+        selected=brief;const bool readOnly=MailManager::getInstance()->isReadOnly(brief.ownerEmail,brief.uid);
+        mailActions->setVisible(!readOnly);draftActions->setVisible(!readOnly);
+        MailManager::getInstance()->pinBody(brief.ownerEmail,brief.uid);pages->setCurrentIndex(1);starButton->setText(brief.starred?"取消收藏":"收藏");muteButton->setText(MailManager::getInstance()->isMutedSender(brief.sender)?"取消静音":"静音发件人");requestBody();backButton->setFocus();
     });
     connect(department,&MailGetService::newMailBody,this,[this](const QString &address,const QString &id,const QString &body){const bool saved=MailManager::getInstance()->updateMailBody(address,id,body);if(address==selected.ownerEmail&&id==selected.uid&&!saved){temporaryBody=body;temporaryBodyAvailable=true;syncStatus->setText("正文已下载但未缓存；离开后需重新获取。"+MailManager::getInstance()->error());}});
     connect(department,&MailGetService::bodyFailed,this,[this](const QString &address,const QString &id,const QString &message){if(address==selected.ownerEmail&&id==selected.uid)bodyError=message;});
@@ -55,7 +79,9 @@ void MailWidget::requestBody(){
     if(selected.uid.isEmpty())return;
     bodyError.clear();temporaryBody.clear();temporaryBodyAvailable=false;taskButton->setEnabled(false);noteButton->setEnabled(false);
     const auto body=MailManager::getInstance()->getMailBody(selected.ownerEmail,selected.uid);m_mailBodyReader->loadMail(selected,body.isEmpty()?"<p>（此邮件正文为空）</p>":body);
-    if(MailManager::getInstance()->bodyLoaded(selected.ownerEmail,selected.uid)){taskButton->setEnabled(true);noteButton->setEnabled(true);return;}
+    const bool readOnly=MailManager::getInstance()->isReadOnly(selected.ownerEmail,selected.uid);
+    if(MailManager::getInstance()->bodyLoaded(selected.ownerEmail,selected.uid)){taskButton->setEnabled(!readOnly);noteButton->setEnabled(!readOnly);return;}
+    if(readOnly){m_mailBodyReader->showError("此邮件来自旧账号归档，服务器没有缓存正文，当前仅支持查看列表摘要。");return;}
     const auto account=MailAccountManager::getInstance()->getMailAcc(selected.ownerEmail);
     if(account.address.isEmpty()){m_mailBodyReader->showError("原邮箱账号尚未配置，请先在设置中添加账号。");return;}
     m_mailBodyReader->showLoading();m_mailGetService->mailBody(account,selected.uid);

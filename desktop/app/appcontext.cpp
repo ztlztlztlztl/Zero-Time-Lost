@@ -7,6 +7,8 @@
 #include "cloudconnection.h"
 #include <QSettings>
 #include <QApplication>
+#include <QInputDialog>
+#include <QMessageBox>
 #include "draftstore.h"
 #include "filebatch.h"
 AppContext::AppContext(QObject *parent):QObject(parent),clock(this),tasks(Paths::data("database/tasks.db")),
@@ -16,6 +18,22 @@ AppContext::AppContext(QObject *parent):QObject(parent),clock(this),tasks(Paths:
     if(!MailManager::getInstance()->initialize())qWarning()<<"邮件数据库初始化失败："<<MailManager::getInstance()->error();
     cloud=new CloudSync(&tasks,&ddl,&notes,this);
     connect(cloud,&CloudSync::sharedSettingsUploaded,this,[this]{home.refresh(true);});
+    connect(CloudConnection::instance(),&CloudConnection::migrateRequested,this,[this]{
+        if(!CloudConnection::enabled()){emit CloudConnection::instance()->status("请先启用并连接个人云端");return;}
+        QString password;
+        if(notes.exists()){
+            bool ok=false;
+            password=QInputDialog::getText(QApplication::activeWindow(),"一键迁移本机旧数据与密库上云","请输入 Note 主密码以解密并封装密库：",QLineEdit::Password,{},&ok);
+            if(!ok){password.fill(QChar(0));return;}
+        }
+        emit CloudConnection::instance()->status("正在迁移本机数据与密库到云端…");
+        cloud->migrateV2ToCloud(password,[](bool ok,const QString &msg){
+            emit CloudConnection::instance()->status(msg);
+            if(auto w=QApplication::activeWindow())
+                (ok?QMessageBox::information(w,"迁移完成",msg):QMessageBox::warning(w,"迁移失败",msg));
+        });
+        password.fill(QChar(0));
+    });
     connect(cloud,&CloudSync::synced,this,[this]{if(CloudConnection::enabled()&&ConfigManager::getInstance()->getMailBasical().pollingInterval!=-1)mail.mailPolling(false);});
     connect(CloudConnection::instance(),&CloudConnection::settingsChanged,this,[this]{mail.stop();reloadSettings();});
     if(!ddl.purgeExpired(QDateTime::currentDateTime()))qWarning()<<"事务清理失败："<<ddl.error();

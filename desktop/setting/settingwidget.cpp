@@ -27,9 +27,9 @@ SettingWidget::SettingWidget(QWidget *parent):QWidget(parent){
         auto group=new QWidget;group->setObjectName("settingsGroup"+names[i]);SettingControls::applyTheme(group,accents[i]);auto section=new QVBoxLayout(group);
         section->setContentsMargins(0,0,0,0);section->setSpacing(16);section->setSizeConstraint(QLayout::SetMinAndMaxSize);
         auto heading=new QWidget;heading->setSizePolicy(QSizePolicy::Maximum,QSizePolicy::Preferred);auto header=new QVBoxLayout(heading);header->setContentsMargins(0,0,0,4);header->setSpacing(0);
-        const auto caption=i==4?QString("高级"):i==2?QString("Calendar"):names[i];
+        const auto caption=i==4?QString("云端与应用"):i==2?QString("Calendar"):names[i];
         auto jump=new QPushButton(caption);jump->setObjectName("settingsJump"+QString::number(i));jumps->addWidget(jump);
-        jump->setStyleSheet(UiPalette::style(UiStyle::sheet,accents[i])+QString("QPushButton {border-bottom:2px solid %1;}").arg(accents[i].name()));
+        jump->setStyleSheet(UiPalette::style(UiStyle::sheet,accents[i])+QString("QPushButton {border-radius:7px;border-bottom:2px solid %1;}").arg(accents[i].name()));
         connect(jump,&QPushButton::clicked,this,[scroll,group]{scroll->verticalScrollBar()->setValue(group->y()-12);});
         auto title=new QLabel(caption);title->setProperty("role","settingTitle");title->setProperty("afterBoundary",i>0);title->setObjectName("settingsTitle"+names[i]);title->setAlignment(Qt::AlignLeft|Qt::AlignVCenter);
         title->setIndent(0);title->setSizePolicy(QSizePolicy::Fixed,QSizePolicy::Preferred);

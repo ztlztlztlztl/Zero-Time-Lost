@@ -169,6 +169,7 @@ def settings(p):
         if field in p["mail"]:
             need(type(p["mail"][field]) is int and low <= p["mail"][field] <= high, "settings.mail." + field, "超出范围")
     text(p["weatherKey"], "settings.weatherKey")
+    v3_settings(p)
     tags(p["noteTags"], "settings.noteTags")
     tags(p["calendar"].get("commonTags", []), "settings.calendar.commonTags")
     addresses = set()
@@ -179,8 +180,53 @@ def settings(p):
             text(account["name"], "settings.accounts.name")
 
 
+def b64_size(value, size, path):
+    import base64
+    try:
+        raw = base64.b64decode(value, validate=True) if isinstance(value, str) else None
+    except ValueError:
+        raw = None
+    need(raw is not None and (size is None or len(raw) == size) and (size is not None or len(raw) > 0), path, "Base64 无效")
+
+
+def cipher_block(value, path):
+    need(isinstance(value, dict), path, "需要加密块")
+    b64_size(value.get("nonce"), 12, path + ".nonce")
+    b64_size(value.get("tag"), 16, path + ".tag")
+    b64_size(value.get("cipher"), None, path + ".cipher")
+    need(len(value["cipher"]) <= 6 * 1024 * 1024, path + ".cipher", "密文过大")
+
+
+def vault_meta(p):
+    need(isinstance(p, dict), "vault", "需要对象")
+    need(p.get("kdf") == "PBKDF2-SHA256-600000", "vault.kdf", "不支持的密钥派生")
+    b64_size(p.get("salt"), 16, "vault.salt")
+    cipher_block(p.get("verifier"), "vault.verifier")
+
+
+def vault_item(p):
+    need(isinstance(p, dict), "vault.item", "需要对象")
+    text(p.get("id"), "vault.item.id", True)
+    text(p.get("title"), "vault.item.title", True)
+    cipher_block(p.get("cipher"), "vault.item.cipher")
+
+
+def v3_settings(p):
+    for name in ("ai", "wecom", "miniProgram"):
+        if name in p:
+            need(isinstance(p[name], dict), "settings." + name, "需要对象")
+            for key, value in p[name].items():
+                need(isinstance(value, (str, int, bool, list)), f"settings.{name}.{key}", "类型无效")
+
+
 def note(p):
     text(p.get("title"), "note.title", True)
+    if p.get("kind") == 1 and p.get("targetType") in ("file", "folder") and p.get("desktopOnly") is True:
+        text(p.get("target"), "note.target", True)
+        text(p.get("tags", ""), "note.tags")
+        if p.get("tags"):
+            tags(p["tags"].split(","), "note.tags", 3)
+        return
     if p.get("kind") == 2:
         text(p.get("body", ""), "note.body")
     else:

@@ -7,7 +7,7 @@ class NoteWidget:public QWidget {
     Q_OBJECT
 public:
     explicit NoteWidget(NoteDepartment *department,QWidget *parent=nullptr);
-    bool ensureUnlocked();
+    bool ensureUnlocked(bool singleItem = false);
     bool prepareLeave();
     void addDraft(const QString &title,const QString &body);
     void manage(const QString &action);

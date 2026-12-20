@@ -4,6 +4,7 @@
 #include "deadlineeditor.h"
 #include "deadlineagendawidget.h"
 #include "deadlinecalendarwidget.h"
+#include "calendaralmanac.h"
 #include "deadlinewidget.h"
 #include "homeinfowidget.h"
 #include "advancedfilter.h"
@@ -80,8 +81,8 @@ private slots:
     void compressedWeekAndItemHitTesting(){
         QTemporaryDir dir;TaskRepository repo(dir.filePath("tasks"));DDLDepartment dept(&repo);auto monday=QDate::currentDate().addDays(14);monday=monday.addDays(1-monday.dayOfWeek());
         QVERIFY(dept.save(task("跨度","interval",monday,9,13)));QVERIFY(dept.save(task("清晨DDL","ddl",monday.addDays(1),6,6)));QVERIFY(dept.save(task("全天假日","label",monday)));
-        DeadlineCalendarWidget calendar(&dept);calendar.resize(1120,760);calendar.setMonthView(false);calendar.setDate(monday);calendar.show();auto grid=calendar.findChild<QTableWidget*>("ddlCalendarGrid");QVERIFY(grid->rowCount()<24);
-        QCOMPARE(grid->item(0,0)->data(DeadlineCalendarWidget::RowStartRole).toInt(),0);QCOMPARE(grid->item(0,0)->data(DeadlineCalendarWidget::RowEndRole).toInt(),360);
+        DeadlineCalendarWidget calendar(&dept);calendar.resize(1120,760);calendar.setMonthView(false);calendar.setDate(monday);calendar.show();auto grid=calendar.findChild<QTableWidget*>("ddlCalendarGrid");QCOMPARE(grid->rowCount(),24);
+        QCOMPARE(grid->item(0,0)->data(DeadlineCalendarWidget::RowStartRole).toInt(),0);QCOMPARE(grid->item(0,0)->data(DeadlineCalendarWidget::RowEndRole).toInt(),60);
         for(int hour=9;hour<=13;++hour){const int row=rowFor(grid,hour*60);QVERIFY(row>=0);QCOMPARE(grid->item(row,0)->data(DeadlineCalendarWidget::RowEndRole).toInt()-grid->item(row,0)->data(DeadlineCalendarWidget::RowStartRole).toInt(),60);}
         QList<QPair<int,int>> ranges;for(int r=0;r<grid->rowCount();++r)ranges.append({grid->item(r,0)->data(DeadlineCalendarWidget::RowStartRole).toInt(),grid->item(r,0)->data(DeadlineCalendarWidget::RowEndRole).toInt()});AdvancedFilter f;f.keywords="跨度";f.calendarDDL=false;calendar.setFilter(f);QCOMPARE(grid->rowCount(),ranges.size());for(int r=0;r<ranges.size();++r)QCOMPARE(grid->item(r,0)->data(DeadlineCalendarWidget::RowStartRole).toInt(),ranges[r].first);
         const int row=rowFor(grid,540);grid->scrollToItem(grid->item(row,0),QAbstractItemView::PositionAtTop);QTest::qWait(20);const auto rect=grid->visualItemRect(grid->item(row,0));QSignalSpy detail(&calendar,&DeadlineCalendarWidget::detailRequested),dates(&calendar,&DeadlineCalendarWidget::dateActivated);const auto point=rect.topLeft()+QPoint(30,17);QTest::mouseClick(grid->viewport(),Qt::LeftButton,Qt::NoModifier,point);QCOMPARE(detail.size(),0);QVERIFY(grid->item(rowFor(grid,660),0)->data(DeadlineCalendarWidget::HighlightStartRole).isValid());snapshot(calendar,"week-highlight");
@@ -109,6 +110,74 @@ private slots:
     void boundaryRefreshHidesEndedIntervals(){
         const auto now=QDateTime::currentDateTime();if(now.time()>QTime(23,59,53))QSKIP("接近午夜，边界验证留到次日");
         QTemporaryDir dir;TaskRepository repo(dir.filePath("tasks"));DDLDepartment dept(&repo);auto t=task("短事务","interval",now.date());t["start"]=now.addSecs(2).toString(Qt::ISODate);t["due"]=now.addSecs(4).toString(Qt::ISODate);QSignalSpy boundary(&dept,&DDLDepartment::temporalChanged);QVERIFY(dept.save(t));DeadlineWidget page(&dept);page.resize(1000,700);page.show();QCOMPARE(cards(page,"短事务").size(),2);QTRY_VERIFY_WITH_TIMEOUT(!dept.currentIntervals(QDateTime::currentDateTime()).isEmpty(),2800);QTRY_VERIFY_WITH_TIMEOUT(cards(page,"短事务").isEmpty(),3500);QVERIFY(boundary.size()>=2);QVERIFY(!dept.task("短事务").isEmpty());QCOMPARE(dept.occurrences(now.date(),now.date()).size(),1);
+    }
+    void appleCalendarAlmanacOverdueAndDragInteractions(){
+        const auto national=CalendarAlmanac::instance()->dayInfo(QDate(2026,10,1));
+        QCOMPARE(national.badge(),QString("休"));QCOMPARE(national.statutoryName,QString("国庆节"));
+        const auto makeup=CalendarAlmanac::instance()->dayInfo(QDate(2026,10,10));
+        QCOMPARE(makeup.badge(),QString("班"));
+        const auto spring=CalendarAlmanac::instance()->dayInfo(QDate(2026,2,17));
+        QCOMPARE(spring.lunarMonth,QString("正月"));QCOMPARE(spring.lunarDay,QString("初一"));QCOMPARE(spring.subtitle(),QString("春节"));
+        const auto solstice=CalendarAlmanac::instance()->dayInfo(QDate(2026,12,22));
+        QCOMPARE(solstice.solarTerm,QString("冬至"));
+        QVERIFY(CalendarAlmanac::instance()->applyCloudAlmanacDays(QJsonArray{QJsonObject{{"date","2030-01-01"},{"statutory",QJsonObject{{"name","元旦云端"},{"isOffDay",true}}}}},false));
+        QCOMPARE(CalendarAlmanac::instance()->dayInfo(QDate(2030,1,1)).statutoryName,QString("元旦云端"));
+
+        QTemporaryDir dir;TaskRepository repo(dir.filePath("apple.db"));DDLDepartment dept(&repo);
+        const auto today=QDate::currentDate();
+        auto rec=task("每日逾期","ddl",today.addDays(-3),0,0);rec["repeat"]="daily";rec["due"]=QDateTime(today.addDays(-3),QTime(0,1)).toString(Qt::ISODate);
+        QVERIFY(dept.save(rec));
+        auto iv=task("深度工作","interval",today.addDays(1),9,10);
+        QVERIFY(dept.save(iv));
+
+        DeadlineWidget page(&dept);page.resize(1180,760);page.show();QTest::qWait(30);
+        auto overdueSec=page.findChild<QFrame*>("ddlOverdueSection");QVERIFY(overdueSec&&overdueSec->isVisible());
+        auto overdueBadge=page.findChild<QPushButton*>("ddlOverdueBadge");QVERIFY(overdueBadge&&overdueBadge->isVisible());
+        QCOMPARE(overdueSec->findChildren<QAbstractButton*>("ddlAgendaCard").size(),4);
+        overdueSec->findChild<QAbstractButton*>("ddlComplete")->click();
+        QTRY_VERIFY(page.findChild<QFrame*>("ddlOverdueSection") != nullptr);
+        QTRY_COMPARE(page.findChild<QFrame*>("ddlOverdueSection")->findChildren<QAbstractButton*>("ddlAgendaCard").size(),3);
+
+        auto tabs=page.findChild<QTabBar*>("ddlTabs");
+        tabs->setCurrentIndex(2);QTest::qWait(30);
+        auto inspector=page.findChild<QFrame*>("ddlMonthInspector");QVERIFY(inspector&&inspector->isVisible());
+        auto calendar=page.findChild<DeadlineCalendarWidget*>();
+        calendar->setDate(today.addDays(1));QTest::qWait(20);
+        QCOMPARE(inspector->findChildren<QFrame*>("ddlInspectorCard").size(),2);
+
+        tabs->setCurrentIndex(1);calendar->setDate(today.addDays(1));QTest::qWait(30);
+        auto grid=calendar->findChild<QTableWidget*>("ddlCalendarGrid");
+        QCOMPARE(grid->rowCount(),24);
+        QSignalSpy draftSpy(calendar,&DeadlineCalendarWidget::intervalDraftRequested);
+        grid->scrollToItem(grid->item(14,0),QAbstractItemView::PositionAtTop);QCoreApplication::processEvents();
+        const int col=today.addDays(1).dayOfWeek()-1;
+        const auto r14=grid->visualItemRect(grid->item(14,col));
+        const auto r16=grid->visualItemRect(grid->item(16,col));
+        const QPoint pStart(r14.right()-8,r14.top()+5);
+        const QPoint pEnd(r16.right()-8,r16.top()+5);
+        QTimer editorCloser;editorCloser.setInterval(80);
+        connect(&editorCloser,&QTimer::timeout,&page,[&]{if(auto d=page.findChild<QDialog*>("ddlEditor"))if(d->isVisible())d->reject();});
+        editorCloser.start();
+        QTest::mousePress(grid->viewport(),Qt::LeftButton,Qt::NoModifier,pStart);
+        QTest::mouseMove(grid->viewport(),pEnd);
+        QTest::mouseRelease(grid->viewport(),Qt::LeftButton,Qt::NoModifier,pEnd);
+        QCOMPARE(draftSpy.size(),1);
+
+        grid->scrollToItem(grid->item(9,0),QAbstractItemView::PositionAtTop);QCoreApplication::processEvents();
+        const auto r9=grid->visualItemRect(grid->item(9,col));
+        const auto r11=grid->visualItemRect(grid->item(11,col));
+        const QPoint resizeGrab(r9.left()+24,r9.bottom()-3);
+        const QPoint resizeDrop(r11.left()+24,r11.bottom()-2);
+        QTest::mousePress(grid->viewport(),Qt::LeftButton,Qt::NoModifier,resizeGrab);
+        QTest::mouseMove(grid->viewport(),resizeDrop);
+        QTest::mouseRelease(grid->viewport(),Qt::LeftButton,Qt::NoModifier,resizeDrop);
+        bool resized=false;
+        for(const auto &o:dept.occurrences(today.addDays(1),today.addDays(1)))
+            if(o.taskId=="深度工作"&&o.due.toLocalTime().time()>QTime(10,0))resized=true;
+        QVERIFY(resized);
+        QVERIFY(dept.undo());
+        for(const auto &o:dept.occurrences(today.addDays(1),today.addDays(1)))
+            if(o.taskId=="深度工作")QCOMPARE(o.due.toLocalTime().time(),QTime(10,0));
     }
 };
 QTEST_MAIN(Phase3Tests)

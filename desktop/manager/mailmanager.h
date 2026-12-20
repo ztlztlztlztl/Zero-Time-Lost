@@ -2,6 +2,7 @@
 #include "advancedfilter.h"
 #include "datatype.h"
 #include "helpsqliteioengine.h"
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QObject>
 class MailManager : public QObject {
@@ -14,6 +15,7 @@ class MailManager : public QObject {
     QList<MailBrief> queryFiltered(const AdvancedFilter &filter, int state, int limit, int offset = 0);
     qint64 unreadCount() const;
     bool checkMail(QString address, QString uid);
+    bool isReadOnly(const QString &address, const QString &uid) const;
     bool addMail(const MailBrief &mail);
     bool deleteMail(const QString &address, const QString &uid);
     bool restoreMail(const QString &address, const QString &uid, const QJsonObject &message);
@@ -28,13 +30,19 @@ class MailManager : public QObject {
     bool querySucceeded() const { return lastQueryOk; }
     QJsonObject syncState(const QString &address);
     bool saveBatch(const QString &address, const QJsonObject &data, bool updateSync = true);
+    bool importServerMessages(const QJsonArray &messages);
     QStringList pendingSeen(const QString &address);
     bool acknowledgeSeen(const QString &address, const QStringList &ids);
     qint64 oldestUid(const QString &address, const QString &validity);
+    qint64 cloudSnapshot(const QString &server, const QStringList &accounts);
+    bool saveCloudSnapshot(const QString &server, const QStringList &accounts, qint64 snapshot);
     void clearUp();
     QJsonArray cloudFlags(bool *ok = nullptr) const;
     QJsonObject cloudFlag(const QString &address, const QString &uid, bool *ok = nullptr) const;
     bool applyCloudFlags(const QJsonObject &flags, bool notify = true);
+    void setMutedPatterns(const QStringList &patterns);
+    QStringList mutedPatterns() const { return m_mutedPatterns; }
+    bool isMutedSender(const QString &sender) const;
   signals:
     void changed();
     void flagsChanged(const QString &address, const QString &uid);
@@ -46,5 +54,6 @@ class MailManager : public QObject {
     bool initializing=false,initialized=false;
     QString initializationError;
     QString pinnedAddress, pinnedUid;
+    QStringList m_mutedPatterns;
     bool lastQueryOk = true;
 };

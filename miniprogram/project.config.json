@@ -1,0 +1,15 @@
+{
+  "description": "Z.T.L (Zero Time Lost) v3.0 微信小程序",
+  "miniprogramRoot": "./",
+  "compileType": "miniprogram",
+  "appid": "wx8f5e90ead3820ee9",
+  "projectname": "ztl-miniprogram",
+  "setting": {
+    "es6": true,
+    "postcss": true,
+    "minified": true,
+    "urlCheck": true,
+    "enhance": true
+  },
+  "libVersion": "3.3.5"
+}
