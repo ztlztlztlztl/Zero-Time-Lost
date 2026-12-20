@@ -6,7 +6,15 @@
 
 ## 部署与日常访问
 
-**当前部署方式（项目所有者确认）**：所有 Web 相关服务集中托管在一台已租用的服务器上。每次发布通过 Windows 上的 Z.T.L.ServerManager 经 SSH 更新该服务器。平时各端通常通过域名访问服务。
+**当前统一版本为 v3.1（3.1.0）。** 项目所有者确认，Z.T.L 专用服务器托管在阿里云，生产地址为 `https://ztl08.cn`，使用 Let's Encrypt 证书。每次发布通过 Windows 上的 Z.T.L.ServerManager 更新服务器。
+
+### 云端业务与多端同步
+
+本项目所说的「Web 客户端」指云端业务服务。服务器保存个人数据，负责定时收取邮件、推进截止事项（DDL）与提醒，并通过企业微信收发消息。桌面端和小程序从同一服务获取数据，将修改提交给服务器，另一端在后续同步时获取变化。
+
+- **服务端**可从 [API 入口](../server/app.py)、[数据存储](../server/store.py)、[后台任务](../server/jobs.py) 和 [企业微信通道](../server/wecom.py) 查起。
+- **桌面端**的 [CloudSync](../desktop/app/cloudsync.cpp) 响应定时器和主动同步请求。**小程序**通过 [API 封装](../miniprogram/utils/api.js) 发起请求。
+- 业务 API 与公开备案首页共用域名。各端同步直接调用 API，无需单独构建或挂载浏览器业务界面。
 
 ### 发布时：ServerManager → SSH/SFTP → 租用服务器
 
@@ -20,10 +28,21 @@
 | --- | --- |
 | Qt 桌面端 | ServerManager 可导出 `.ztlconn`，桌面端通过初始化向导或高级设置导入，也可手动配置域名。 |
 | 微信小程序 | [api.js](../miniprogram/utils/api.js) 优先使用请求指定的地址，否则使用全局 `serverUrl`，通过 `wx.request` 请求 API。微信公众平台需配置对应的 request 合法域名。 |
-| 企业微信 | [部署说明](../instruct.md) 指定回调地址为 `https://你的域名/v1/wecom/callback`。 |
-| 浏览器 | 访问 `https://你的域名/`，首页随服务端发布，具体路由见下文。 |
+| 企业微信 | [部署说明](../instruct.md) 指定回调地址为 `https://ztl08.cn/v1/wecom/callback`，同一路径处理 GET 验证与 POST 消息。 |
+| 浏览器 | 访问 `https://ztl08.cn/`，首页随服务端发布，标题和备案号可在桌面端「设置 → 高级」中保存。 |
 
-**[NEEDS CHECK]** 仓库中的默认地址和文档示例不能证明当前线上域名、证书或服务器上其他站点的实际配置。
+### 服务器网络配置
+
+项目所有者提供的 SSH 目标为 `101.200.207.149:22`，登录用户为 `root`。认证信息在 ServerManager 中提供，本文不保存密码或私钥。
+
+按项目所有者提供的阿里云控制台截图，下列四条规则均已启用，来源均为 `0.0.0.0/0`。未探测线上端口。
+
+| 协议与端口 | 用途 |
+| --- | --- |
+| TCP 22 | ServerManager 的 SSH/SFTP 运维连接 |
+| TCP 80 | HTTP 跳转与 ACME 域名验证 |
+| TCP 443 | HTTPS API、企业微信回调与备案首页 |
+| ICMP 全部（-1） | ICMP 流量 |
 
 ## 目录与入口
 
@@ -71,9 +90,11 @@
 
 ### 微信小程序
 
-按 [instruct.md](../instruct.md)，在微信开发者工具中导入 `miniprogram/`，填写 AppID，上传体验版。[project.config.json](../miniprogram/project.config.json) 指定项目根为 `./`、类型为 `miniprogram`、基础库为 `3.3.5`，启用域名检查。[app.js](../miniprogram/app.js) 中的初始服务地址为 `https://ztl08.cn`。
+1. 在微信开发者工具中导入 `miniprogram/`。项目所有者确认已在微信公众平台注册，AppID 为 `wx8f5e90ead3820ee9`，与 [project.config.json](../miniprogram/project.config.json) 一致。项目根为 `./`，基础库为 `3.3.5`，启用域名检查。
+2. 点击「编译」，在模拟器中调试。按 [使用说明](../instruct.md)，微信公众平台的 request 合法域名应包含 [app.js](../miniprogram/app.js) 使用的 `https://ztl08.cn`。
+3. 需要体验版时，通过微信开发者工具上传小程序。ServerManager 负责服务器更新，小程序代码单独发布。
 
-**[NEEDS CHECK]** 未找到仓库提供的小程序命令行编译、运行或预览命令。配置中已有 AppID，实际使用的 AppID 与服务域名需确认。
+本机开发技能入口为 `wechatide-skill`。`compiler` 的 `simulator_refresh` 对应工具栏编译，`simulator` 用于模拟器操作，`debugger` 用于调试，`previewer` 用于预览与上传。
 
 ### 服务端
 
@@ -100,18 +121,7 @@ docker compose -p ztl-cloud --env-file server/.env -f server/compose.yaml up -d 
 uvicorn server.app:app --host 0.0.0.0 --port 8000 --no-access-log --timeout-graceful-shutdown 20
 ```
 
-## 租用服务器与各端接入
-
-**项目所有者确认**：已租用一台服务器，计划集中托管本项目所有 Web 相关内容。以下是仓库描述的部署方式，未核验线上运行状态。
-
-| 使用方 | 如何接入同一台服务器 |
-| --- | --- |
-| 浏览器 | 访问 `https://你的域名/`。按 [使用说明](../instruct.md)，备案首页的名称和备案号可在桌面端「设置 → 高级」中保存。 |
-| Windows 桌面端 | ServerManager 部署并验证 HTTPS 后可导出 `.ztlconn`，桌面端通过客户端配置向导导入。 |
-| 微信小程序 | 小程序代码通过微信开发者工具上传。请求地址由 `miniprogram/app.js` 初始化，微信公众平台需配置对应的 request 合法域名。 |
-| 企业微信 | 回调地址为 `https://你的域名/v1/wecom/callback`。在 `server/app.py` 中，同一路径分别处理 GET 验证与 POST 消息。 |
-
-### 服务器上的文件与运维
+## 服务器上的文件与运维
 
 按 [bootstrap_worker.py](../deploy/scripts/bootstrap_worker.py)，部署根目录为 `/opt/ztl-cloud/`。下列路径均相对于该目录。
 
@@ -123,9 +133,7 @@ uvicorn server.app:app --host 0.0.0.0 --port 8000 --no-access-log --timeout-grac
 | `server/backups/` | 数据库备份目录。部署脚本写入每日 03:23 执行的 cron 任务。 |
 | `server/certs/`、`server/acme/` | Nginx 读取证书和 ACME 域名验证文件。 |
 
-[instruct.md](../instruct.md) 的域名部署流程要求根域名和 www 的 A 记录指向服务器公网 IPv4，开放 TCP 80 和 443。说明中列出 Let's Encrypt 自动签发与续期、手动上传证书两种域名证书方式。
-
-**[NEEDS CHECK]** 实际云厂商、生产域名、DNS 指向、已部署版本、证书续期与备份任务状态均未核验。说明以阿里云为例，小程序初始地址为 `https://ztl08.cn`。若同机还托管其他站点，需确认 80/443 由哪个服务监听，以及不同域名或路径如何分流。当前仓库的 Nginx 配置只展示了一个 HTTPS 上游 `api:8000`。
+[使用说明](../instruct.md) 要求根域名和 www 的 A 记录指向服务器公网 IPv4，并说明了 Let's Encrypt 自动签发与续期流程。
 
 ## Web 首页如何随服务上线
 
@@ -133,10 +141,8 @@ uvicorn server.app:app --host 0.0.0.0 --port 8000 --no-access-log --timeout-grac
 2. [app.py](../server/app.py) 在 `create_app()` 内定义公开的 `GET /`，通过 `app.include_router(public_router)` 注册。收到请求后，处理函数读取 `store.get_site_config()`，调用 [render_landing_html](../server/landing.py)，返回 HTTP 200 的 HTML。模块将页面描述为非交互式个人备案首页。
 3. 只有 Nginx 对外发布端口，默认 80 和 443。[nginx.conf](../server/nginx.conf) 将 ACME 验证以外的 HTTP 请求重定向到 HTTPS，HTTPS 的 `location /` 代理到 `http://api:8000`。访问站点根路径即可看到首页。
 
-**[NEEDS CHECK]** 当前可确认的自动行为是应用启动时注册首页路由。未见独立 Web 客户端的构建命令、前端产物目录挂载、FastAPI 静态文件挂载或单独的 Web 容器。若“Web 客户端”指可交互的业务应用，其源码位置及部署方式尚未确认。
+## 历史发布目录与版本说明
 
-## 重复目录与待确认设置
-
-- `v2-release/`、`v3-release/`、`release-v3.1/` 分别存放 2.0.0、3.0.0、3.1.0 发布包及文档。后者还含 `ZTL/` 和 `ZTL-ServerManager/`。**[NEEDS CHECK]** 未见这些目录的废弃声明或保留期限。
+- `v2-release/`、`v3-release/`、`release-v3.1/` 分别存放 2.0.0、3.0.0、3.1.0 发布包及文档。后者还含 `ZTL/` 和 `ZTL-ServerManager/`。项目所有者已另行备份，三处均可按需清理。
 - `desktop/build.ps1` 与 `deploy/build.ps1` 分别转发到统一构建脚本并指定组件。根 `scripts/prepare_runtime.ps1` 与 `deploy/scripts/prepare_runtime.ps1` 在维护工具打包时都会执行，见 [package.ps1](../scripts/package.ps1)。
-- **[NEEDS CHECK]** `shared/product-version.txt` 为 `3.1.0`，小程序项目描述仍为 `v3.0`。文件未说明两者是否应同步。
+- [统一版本文件](../shared/product-version.txt) 为 `3.1.0`。小程序与其他端统一按 v3.1 记录，`miniprogram/project.config.json` 描述中的 `v3.0` 为旧标注。
