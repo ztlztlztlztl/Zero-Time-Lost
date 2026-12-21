@@ -21,10 +21,13 @@ def render_landing_html(cfg: dict) -> str:
     mps_html = ""
     if mps:
         code = "".join(ch for ch in mps if ch.isdigit())
-        mps_html = (
-            f' · <a href="https://beian.mps.gov.cn/#/query/webSearch?code={html.escape(code)}" '
-            f'target="_blank" rel="noopener noreferrer">{html.escape(mps)}</a>'
-        )
+        if code:
+            mps_html = (
+                f' · <a href="https://beian.mps.gov.cn/#/query/webSearch?code={html.escape(code)}" '
+                f'target="_blank" rel="noopener noreferrer">{html.escape(mps)}</a>'
+            )
+        else:
+            mps_html = f" · {html.escape(mps)}"
 
     owner_html = f" · {owner}" if owner else ""
 

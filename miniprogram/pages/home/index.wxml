@@ -5,10 +5,10 @@
         <view class="muted">{{dateText}}</view>
         <view class="hero-time">{{timeText}}</view>
       </view>
-      <view style="text-align:right;" wx:if="{{weather.city}}">
+      <view style="text-align:right;" wx:if="{{weather.text || weather.city || weather.hasTemp}}">
         <view class="muted">{{weather.city}}</view>
-        <view style="font-size:24px;font-weight:300;">{{weather.temp}}°</view>
-        <view class="faint">{{weather.text}}</view>
+        <view wx:if="{{weather.hasTemp}}" style="font-size:24px;font-weight:300;">{{weather.temp}}°</view>
+        <view class="faint">{{weather.text}}<text wx:if="{{weather.cached}}">（缓存）</text></view>
       </view>
     </view>
   </view>
@@ -45,7 +45,9 @@
   <view class="card" bindtap="goMail">
     <view class="row">
       <text style="font-weight:600;">未读邮件</text>
-      <text class="badge" style="color:var(--warning);background:var(--warning-bg);">{{unreadMail}} 封未读（已过滤静音）</text>
+      <text wx:if="{{mailStatus === 'success'}}" class="badge" style="color:var(--warning);background:var(--warning-bg);">{{unreadMail}} 封未读（已过滤静音）</text>
+      <text wx:elif="{{mailStatus === 'error'}}" class="faint">未读数加载失败</text>
+      <text wx:else class="faint">未读数加载中</text>
     </view>
   </view>
 

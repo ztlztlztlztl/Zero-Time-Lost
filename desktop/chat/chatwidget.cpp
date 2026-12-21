@@ -112,24 +112,48 @@ void ChatWidget::appendBubble(const QString &role, const QString &text) {
 }
 
 void ChatWidget::showPendingCard(const QJsonObject &action) {
+    ++m_pendingRevision;
     m_pendingActionId = action.value("id").toString();
     m_cardSummary->setText("待确认操作：" + action.value("summary").toString());
     m_cardHost->setVisible(!m_pendingActionId.isEmpty());
 }
 
 void ChatWidget::clearPendingCard() {
+    ++m_pendingRevision;
     m_pendingActionId.clear();
     m_cardHost->hide();
+}
+
+void ChatWidget::refreshPendingAction() {
+    if (m_actionSubmitting)
+        return;
+    const quint64 revision = ++m_pendingRevision;
+    CloudConnection::instance()->requestMethod(
+        "GET", "/v1/agent/actions/pending", {},
+        [guard = QPointer<ChatWidget>(this), revision](const QJsonObject &obj, const QString &error) {
+            if (!guard || !error.isEmpty() || guard->m_pendingRevision != revision || guard->m_actionSubmitting)
+                return;
+            const auto pending = obj.value("pendingAction");
+            if (pending.isNull())
+                guard->clearPendingCard();
+            else if (pending.isObject() && !pending.toObject().value("id").toString().isEmpty())
+                guard->showPendingCard(pending.toObject());
+        });
 }
 
 void ChatWidget::refreshHistory() {
     if (!CloudConnection::enabled())
         return;
+    refreshPendingAction();
     CloudConnection::instance()->requestMethod(
         "GET", "/v1/agent/history?limit=50", {},
         [guard = QPointer<ChatWidget>(this)](const QJsonObject &obj, const QString &error) {
-            if (!guard || !error.isEmpty())
+            if (!guard)
                 return;
+            if (!error.isEmpty()) {
+                guard->appendBubble("assistant", "刷新聊天历史失败：" + error);
+                return;
+            }
             while (guard->m_listLayout->count() > 1) {
                 auto *item = guard->m_listLayout->takeAt(0);
                 if (item->layout()) {
@@ -158,9 +182,10 @@ void ChatWidget::sendMessage() {
     m_input->clear();
     appendBubble("user", text);
     setBusy(true);
+    const quint64 revision = ++m_pendingRevision;
     CloudConnection::instance()->requestMethod(
         "POST", "/v1/agent/chat", QJsonObject{{"message", text}},
-        [guard = QPointer<ChatWidget>(this)](const QJsonObject &obj, const QString &error) {
+        [guard = QPointer<ChatWidget>(this), revision](const QJsonObject &obj, const QString &error) {
             if (!guard)
                 return;
             guard->setBusy(false);
@@ -170,6 +195,8 @@ void ChatWidget::sendMessage() {
             }
             const auto bot = obj.value("assistantMessage").toObject();
             guard->appendBubble("assistant", bot.value("content").toString());
+            if (guard->m_pendingRevision != revision)
+                return;
             const auto pending = obj.value("pendingAction").toObject();
             if (!pending.isEmpty())
                 guard->showPendingCard(pending);
@@ -179,22 +206,39 @@ void ChatWidget::sendMessage() {
 }
 
 void ChatWidget::handleActionDecision(const QString &actionId, bool confirm) {
-    if (actionId.isEmpty() || !CloudConnection::enabled())
+    if (actionId.isEmpty() || !CloudConnection::enabled() || m_actionSubmitting)
         return;
     const QString path = QString("/v1/agent/actions/%1/%2").arg(actionId, confirm ? "confirm" : "cancel");
-    clearPendingCard();
+    m_actionSubmitting = true;
+    m_confirmBtn->setEnabled(false);
+    m_cancelBtn->setEnabled(false);
+    const quint64 revision = ++m_pendingRevision;
     CloudConnection::instance()->requestMethod(
         "POST", path, QJsonObject{},
-        [guard = QPointer<ChatWidget>(this), confirm](const QJsonObject &obj, const QString &error) {
+        [guard = QPointer<ChatWidget>(this), revision](const QJsonObject &obj, const QString &error) {
             if (!guard)
                 return;
+            guard->m_actionSubmitting = false;
+            guard->m_confirmBtn->setEnabled(true);
+            guard->m_cancelBtn->setEnabled(true);
             if (!error.isEmpty()) {
                 guard->appendBubble("assistant", "操作失败：" + error);
+                if (guard->m_pendingRevision == revision)
+                    guard->refreshPendingAction();
                 return;
             }
-            guard->appendBubble("assistant", (confirm ? "已确认并执行：" : "已取消：") + obj.value("summary").toString());
-            if (confirm)
-                emit CloudConnection::instance()->syncRequested();
+            const QString status = obj.value("status").toString();
+            if (status == "confirmed" || status == "cancelled") {
+                guard->appendBubble("assistant", (status == "confirmed" ? "已确认并执行：" : "已取消：") + obj.value("summary").toString());
+                if (guard->m_pendingRevision == revision)
+                    guard->clearPendingCard();
+                if (status == "confirmed")
+                    emit CloudConnection::instance()->syncRequested();
+            } else {
+                guard->appendBubble("assistant", "操作结果无效，请刷新后重试。");
+                if (guard->m_pendingRevision == revision)
+                    guard->refreshPendingAction();
+            }
         });
 }
 
@@ -221,12 +265,18 @@ void ChatWidget::requestDailyBrief() {
 void ChatWidget::clearHistory() {
     if (!CloudConnection::enabled())
         return;
+    const quint64 revision = ++m_pendingRevision;
     CloudConnection::instance()->requestMethod(
         "DELETE", "/v1/agent/history", QJsonObject{},
-        [guard = QPointer<ChatWidget>(this)](const QJsonObject &, const QString &error) {
-            if (!guard || !error.isEmpty())
+        [guard = QPointer<ChatWidget>(this), revision](const QJsonObject &, const QString &error) {
+            if (!guard)
                 return;
-            guard->clearPendingCard();
+            if (!error.isEmpty()) {
+                guard->appendBubble("assistant", "清空聊天历史失败：" + error);
+                return;
+            }
+            if (guard->m_pendingRevision == revision)
+                guard->clearPendingCard();
             guard->refreshHistory();
         });
 }

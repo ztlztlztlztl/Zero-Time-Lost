@@ -126,11 +126,11 @@ SetupWizard::SetupWizard(bool firstRun, QWidget *parent)
     importButton->setObjectName("setupImport");
     server->addWidget(importButton);
     auto form = new QFormLayout;
-    host = input("setupHost", "服务器 IP 或域名");
+    host = input("setupHost", "服务器 IP 或域名，可附端口");
     token = input("setupToken", "访问令牌；已保存时留空沿用", true);
     caPath = input("setupCA", "私有 CA 证书路径；公有证书可留空");
     form->addRow("服务器地址", host);
-    form->addRow("HTTPS 端口", text("443"));
+    form->addRow("HTTPS 端口", text("在地址中指定；默认 443"));
     form->addRow("访问令牌", token);
     auto row = new QHBoxLayout;
     row->addWidget(caPath);
@@ -171,7 +171,13 @@ SetupWizard::SetupWizard(bool firstRun, QWidget *parent)
     connect(back, &QPushButton::clicked, this, [this] { page(step == 2 ? 1 : 0); });
     connect(forward, &QPushButton::clicked, this, &SetupWizard::next);
     QSettings s;
-    host->setText(s.value("cloud/host", s.value("setup/host")).toString());
+    {
+        QUrl saved;
+        saved.setScheme("https");
+        saved.setHost(s.value("cloud/host", s.value("setup/host")).toString());
+        saved.setPort(s.value("cloud/port", 443).toInt());
+        host->setText(saved.host().isEmpty() ? QString() : saved.toString());
+    }
     caPath->setText(s.value("cloud/ca").toString());
     weatherKey->setText(s.value("weatherKey").toString());
     const auto w = ConfigManager::getInstance()->getHomeweather();
@@ -211,7 +217,10 @@ bool SetupWizard::importProfileFile(const QString &path) {
         message->setText(error);
         return false;
     }
-    host->setText(p["host"].toString());
+    CloudProfile imported;
+    imported.host = p["host"].toString();
+    imported.port = p.contains("port") ? p["port"].toInt() : 443;
+    host->setText(imported.url(&error).toString());
     token->setText(p["token"].toString());
     importedCa = p["ca"].toString().toUtf8();
     caPath->setText(importedCa.isEmpty() ? "" : "[已导入 CA 证书]");
@@ -319,7 +328,7 @@ bool SetupWizard::saveCloud(const QJsonObject &r) {
         message->setText("服务器未返回有效连接信息");
         return false;
     }
-    CloudProfile profile;profile.host=r["host"].toString();profile.token=clear;profile.ca=r["ca"].toString().toUtf8();profile.enabled=QSettings().value("cloud/enabled",false).toBool();QString error;
+    CloudProfile profile;profile.host=r["host"].toString();profile.port=r["port"].toInt(443);profile.token=clear;profile.ca=r["ca"].toString().toUtf8();profile.enabled=QSettings().value("cloud/enabled",false).toBool();QString error;
     if(!profile.apply(&error)){message->setText(error);return false;}
     token->clear();
     token->setPlaceholderText("已保存，留空沿用");
@@ -333,11 +342,10 @@ void SetupWizard::requestExisting() {
         raw = "[" + raw + "]";
     QUrl url(raw.contains("://") ? raw : "https://" + raw);
     if (!url.isValid() || url.scheme() != "https" || url.host().isEmpty() || !url.userInfo().isEmpty() ||
-        url.hasQuery() || url.hasFragment() || (!url.path().isEmpty() && url.path() != "/")) {
-        message->setText("请填写服务器 IP 或域名，HTTPS 端口固定为 443");
+        url.hasQuery() || url.hasFragment() || url.port(443) < 1 || url.port(443) > 65535 || (!url.path().isEmpty() && url.path() != "/")) {
+        message->setText("请填写有效的 HTTPS 服务器地址和端口（1–65535）");
         return;
     }
-    url.setPort(443);
     url.setPath("/health");
     auto clear = token->text().trimmed();
     if (clear.isEmpty())
@@ -358,12 +366,12 @@ void SetupWizard::requestExisting() {
             return;
         }
     }
-    CloudProfile candidate;candidate.host=url.host();candidate.token=clear;candidate.ca=ca;
+    CloudProfile candidate;candidate.host=url.host();candidate.port=url.port(443);candidate.token=clear;candidate.ca=ca;
     setBusy(true);message->setText("正在验证 HTTPS 和访问令牌…");QPointer<SetupWizard> guard(this);
     CloudConnection::instance()->testProfile(candidate,[guard,candidate](const QJsonObject &result,const QString &error){
         if(!guard)return;guard->setBusy(false);
         if(!error.isEmpty()){guard->message->setText(error);return;}
-        if(guard->saveCloud({{"host",candidate.host},{"token",candidate.token},{"ca",QString::fromUtf8(candidate.ca)}}))guard->page(2);
+        if(guard->saveCloud({{"host",candidate.host},{"port",candidate.port},{"token",candidate.token},{"ca",QString::fromUtf8(candidate.ca)}}))guard->page(2);
     });
 }
 

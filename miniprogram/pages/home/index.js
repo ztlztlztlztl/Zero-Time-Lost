@@ -1,7 +1,8 @@
 const api = require('../../utils/api');
-const localDate = (date) => {
+const shanghaiDate = (date) => {
+  date = new Date(date.getTime() + 8 * 60 * 60 * 1000);
   const pad = (value) => (value < 10 ? '0' + value : '' + value);
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
 };
 
 Page({
@@ -12,7 +13,8 @@ Page({
     overdueCount: 0,
     todayItems: [],
     agendaError: '',
-    unreadMail: 0
+    unreadMail: 0,
+    mailStatus: 'loading'
   },
   onShow() {
     if (!getApp().globalData.deviceToken) {
@@ -23,7 +25,7 @@ Page({
     this.loadData();
   },
   onPullDownRefresh() {
-    this.loadData().finally(() => wx.stopPullDownRefresh());
+    this.loadData(true).finally(() => wx.stopPullDownRefresh());
   },
   updateClock() {
     const d = new Date();
@@ -34,42 +36,61 @@ Page({
       timeText: `${pad(d.getHours())}:${pad(d.getMinutes())}`
     });
   },
-  async loadData() {
+  async loadData(refreshWeather = false) {
+    const weatherRequest = this._weatherRequest = (this._weatherRequest || 0) + 1;
+    const mailRequest = this._mailRequest = (this._mailRequest || 0) + 1;
+    this.setData({ weather: { text: '天气不可用' }, mailStatus: 'loading' });
+    const mailPromise = api.getMailMessages('unread', false, { limit: 1 }).then((mail) => {
+      if (mailRequest !== this._mailRequest) return;
+      if (mail && Number.isInteger(mail.unreadCount) && mail.unreadCount >= 0) {
+        this.setData({ unreadMail: mail.unreadCount, mailStatus: 'success' });
+      } else {
+        this.setData({ mailStatus: 'error' });
+      }
+    }).catch(() => {
+      if (mailRequest === this._mailRequest) this.setData({ mailStatus: 'error' });
+    });
     try {
-      const [pub, agenda, mail] = await Promise.all([
+      const [pub, agenda] = await Promise.all([
         api.getPublicSettings().catch(() => ({})),
-        api.getAgenda(false).catch((error) => ({ agendaError: error.message || '日程加载失败，请重试' })),
-        api.getMailMessages('unread', false).catch(() => ({ unreadCount: 0 }))
+        api.getAgenda(false).catch((error) => ({ agendaError: error.message || '日程加载失败，请重试' }))
       ]);
-      const todayStr = localDate(new Date());
+      const todayStr = shanghaiDate(new Date());
       const todayItems = (agenda.upcoming || []).filter((item) =>
-        (item.date || (item.due || item.start || '').slice(0, 10)) === todayStr).map((it) => Object.assign({}, it, {
+        item.date === todayStr).map((it) => Object.assign({}, it, {
         dueText: it.due ? it.due.slice(11, 16) : ''
       }));
       this.setData({
         overdueCount: (agenda.overdue || []).length,
         todayItems,
-        agendaError: agenda.agendaError || '',
-        unreadMail: mail.unreadCount || 0
+        agendaError: agenda.agendaError || ''
       });
       const w = pub.weather || {};
       const cities = w.savedCities || [];
       const idx = w.currentCityIndex;
       if (cities.length > 0 && idx >= 0 && idx < cities.length) {
         const city = cities[idx];
-        const wRes = await api.getWeather(city.code).catch(() => null);
-        if (wRes && wRes.ok !== false) {
-          this.setData({
-            weather: {
-              city: city.name,
-              temp: wRes.temperature || (wRes.data && wRes.data.temperature) || '--',
-              text: wRes.weather || (wRes.data && wRes.data.weather) || ''
-            }
-          });
-        }
+        const wRes = await api.getWeather(city.code, refreshWeather).catch(() => null);
+        if (weatherRequest !== this._weatherRequest) return;
+        const temp = wRes && wRes.temperature;
+        const hasTemp = (typeof temp === 'number' && Number.isFinite(temp)) ||
+          (typeof temp === 'string' && temp.trim() !== '');
+        const text = wRes && typeof wRes.weather === 'string' ? wRes.weather.trim() : '';
+        const hasObservation = hasTemp || !!text;
+        this.setData({
+          weather: {
+            city: city.name,
+            temp: hasTemp ? temp : '',
+            hasTemp,
+            text: hasObservation ? text : '天气不可用',
+            cached: !!(wRes && wRes.error && hasObservation)
+          }
+        });
       }
     } catch (err) {
       wx.showToast({ title: err.message || '加载失败', icon: 'none' });
+    } finally {
+      await mailPromise;
     }
   },
   async completeDdl(e) {
@@ -92,7 +113,7 @@ Page({
           wx.removeStorageSync('ztl_device_token');
           getApp().globalData.deviceToken = '';
           getApp().lockVault();
-          wx.reLaunch({ url: '/pages/pair/index' });
+          wx.reLaunch({ url: '/pages/pair/index?manual=1' });
         }
       }
     });

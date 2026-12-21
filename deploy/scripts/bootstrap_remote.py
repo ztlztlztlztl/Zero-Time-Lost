@@ -92,7 +92,7 @@ def is_ztl(container):
     if labels.get('com.docker.compose.service') == 'api':
         return ('/opt/ztl-cloud/server/data', '/data') in binds
     if labels.get('com.docker.compose.service') == 'https':
-        return ('/opt/ztl-cloud/server/certs', '/certs') in binds and any(destination == '/etc/nginx/conf.d/default.conf' and (source == '/opt/ztl-cloud/server/nginx.conf' or re.fullmatch(r'/opt/ztl-cloud/releases/[a-f0-9]{64}/server/nginx\.conf', source)) for source, destination in binds)
+        return ('/opt/ztl-cloud/server/certs', '/certs') in binds and any(destination in ('/etc/nginx/conf.d/default.conf', '/etc/nginx/templates/default.conf.template') and (source == '/opt/ztl-cloud/server/nginx.conf' or re.fullmatch(r'/opt/ztl-cloud/releases/[a-f0-9]{64}/server/nginx\.conf', source)) for source, destination in binds)
     return False
 
 

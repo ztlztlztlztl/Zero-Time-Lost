@@ -105,3 +105,5 @@ CMakeLists.txt.user*
 /deploy/data/
 /desktop/runtime/
 /deploy/runtime/
+
+/v3.2 release/

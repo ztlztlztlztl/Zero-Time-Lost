@@ -2,10 +2,13 @@
 #include "cloudconnection.h"
 #include "paths.h"
 #include <QCoreApplication>
+#include <QApplication>
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMessageBox>
+#include <QPointer>
 #include <QSaveFile>
 #include <QSettings>
 
@@ -602,8 +605,17 @@ void CalendarAlmanac::syncYearFromCloud(int year) {
     const QString path = QString("/v1/calendar/almanac?from=%1-01-01&to=%1-12-31").arg(year);
     CloudConnection::instance()->request(path, {}, [this, year](const QJsonObject &res, const QString &err) {
         syncingYears.remove(year);
-        if (!err.isEmpty())
+        if (!err.isEmpty()) {
+            static QPointer<QMessageBox> warning;
+            if (!warning) {
+                warning = new QMessageBox(QMessageBox::Warning, QStringLiteral("黄历加载失败"),
+                                          QString(), QMessageBox::Ok, QApplication::activeWindow());
+                warning->setAttribute(Qt::WA_DeleteOnClose);
+            }
+            warning->setText(QStringLiteral("%1 年黄历加载失败，继续显示已有数据：%2").arg(year).arg(err));
+            warning->show();
             return;
+        }
         syncedYears.insert(year);
         applyCloudAlmanacDays(res.value("days").toArray(), true);
     });

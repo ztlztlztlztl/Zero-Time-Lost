@@ -1,6 +1,13 @@
 const api = require('../../utils/api');
 const vaultCrypto = require('../../utils/vault_crypto');
 
+function validVaultMeta(meta) {
+  return !!(meta && typeof meta === 'object' && meta.kdf === 'PBKDF2-SHA256-600000' &&
+    typeof meta.salt === 'string' && meta.salt && meta.verifier &&
+    ['nonce', 'tag', 'cipher'].every((field) => typeof meta.verifier[field] === 'string' && meta.verifier[field]) &&
+    Number.isInteger(meta.rev) && meta.rev > 0 && Number.isInteger(meta.updatedAt));
+}
+
 Page({
   data: {
     tab: 'paper',
@@ -61,8 +68,12 @@ Page({
     wx.setClipboardData({ data: e.currentTarget.dataset.text || '' });
   },
   async deleteNote(e) {
-    await api.deleteNote(e.currentTarget.dataset.id);
-    this.loadAll();
+    try {
+      await api.deleteNote(e.currentTarget.dataset.id);
+      this.loadAll();
+    } catch (err) {
+      wx.showModal({ title: '删除失败', content: '状态可能已改变，请刷新后核对。' + (err.message || ''), showCancel: false });
+    }
   },
   openUnlock(e) { this.setData({ showUnlock: true, masterPass: '', kdfProgress: 0, vaultItems: [],
     selectedVaultId: e && e.currentTarget.dataset.id || '' }); },
@@ -86,10 +97,29 @@ Page({
         const created = await vaultCrypto.createVaultMetaAsync(pass, progress);
         derivedKey = created.key;
         if (generation !== this.vaultGeneration) return;
-        await api.putVaultMeta(created.meta, 0);
+        const result = await api.putVaultMeta(created.meta, 0);
         if (generation !== this.vaultGeneration) return;
+        if (result && result.ok === false) {
+          let meta = result.conflict;
+          let items;
+          if (!validVaultMeta(meta)) {
+            const catalog = await api.getVaultCatalog();
+            if (generation !== this.vaultGeneration) return;
+            meta = catalog.meta;
+            items = catalog.items;
+          }
+          if (!validVaultMeta(meta)) throw new Error('无法获取云端密库信息，请刷新后重试');
+          const update = { vaultMeta: meta, vaultUnlocked: false, vaultItems: [] };
+          if (Array.isArray(items)) update.vaultTitles = items;
+          this.setData(update);
+          wx.showToast({ title: '请使用云端主密码重新解锁', icon: 'none' });
+          return;
+        }
+        if (!result || result.ok !== true || !validVaultMeta(result.meta)) {
+          throw new Error('密库初始化响应无效，请刷新后重试');
+        }
         getApp().globalData.vaultKey = created.key;
-        this.setData({ vaultMeta: created.meta, vaultUnlocked: true, vaultItems: [], showUnlock: false, masterPass: '' });
+        this.setData({ vaultMeta: result.meta, vaultUnlocked: true, vaultItems: [], showUnlock: false, masterPass: '' });
       } else {
         const key = await vaultCrypto.unlockVaultKeyAsync(this.data.vaultMeta, pass, progress);
         derivedKey = key;
@@ -164,8 +194,13 @@ Page({
         if (generation !== this.vaultGeneration || key !== getApp().globalData.vaultKey) return;
         const saved = await api.createVaultItem(sealed, 0);
         if (generation !== this.vaultGeneration || key !== getApp().globalData.vaultKey) return;
-        const nextItems = [{ id, title, body, rev: saved.rev || 1 }];
-        this.setData({ vaultItems: nextItems, selectedVaultId: id });
+        if (!saved || saved.ok !== true || !saved.item ||
+            typeof saved.item.id !== 'string' || !saved.item.id ||
+            !Number.isInteger(saved.item.rev) || saved.item.rev <= 0) {
+          throw new Error('保存失败，请刷新后重试');
+        }
+        const nextItems = [{ id: saved.item.id, title, body, rev: saved.item.rev }];
+        this.setData({ vaultItems: nextItems, selectedVaultId: saved.item.id });
       }
       this.closeCreate();
       this.loadAll();

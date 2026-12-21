@@ -15,6 +15,7 @@
 #include <QJsonDocument>
 #include <QSaveFile>
 #include <QScopedValueRollback>
+#include <QTimeZone>
 #include <QUuid>
 #include <QtWidgets>
 
@@ -167,6 +168,13 @@ QJsonObject CloudSync::snapshot() const {
     // QSettings credentials can change without a ConfigManager notification.
     // Check this small value before reusing the shared-settings snapshot.
     const auto weatherKey = QSettings().value("weatherKey").toString();
+    const QSettings localSettings;
+    const int quietStart = localSettings.value("quietStart", 23).toInt();
+    const int quietEnd = localSettings.value("quietEnd", 7).toInt();
+    const QString zone = QString::fromUtf8(QTimeZone::systemTimeZoneId());
+    const auto cachedCalendar = snapshotCache.value("settings:shared").toObject()["payload"].toObject()["calendar"].toObject();
+    if (cachedCalendar["quietStart"] != quietStart || cachedCalendar["quietEnd"] != quietEnd || cachedCalendar["zone"] != zone)
+        invalidKinds.insert("settings");
     if (snapshotCache.value("settings:shared").toObject()["payload"].toObject()["weatherKey"].toString() != weatherKey)
         invalidKinds.insert("settings");
     if (taskRevision != tasks->revision())
@@ -282,6 +290,10 @@ QJsonObject CloudSync::snapshot() const {
         auto weather = c->getHomeweather();
         auto mail = c->getMailBasical();
         auto deadline = c->getDeadlineBasical();
+        auto calendar = deadline.toJson();
+        calendar["quietStart"] = quietStart;
+        calendar["quietEnd"] = quietEnd;
+        calendar["zone"] = zone;
         QMap<QString, QJsonObject> accountMap;
         for (const auto &a : MailAccountManager::getInstance()->getMailAccounts())
             accountMap[a.address] = {{"name", a.name},
@@ -295,7 +307,7 @@ QJsonObject CloudSync::snapshot() const {
         add(record("settings", "shared",
                    {{"weather", weather.toJson()},
                     {"mail", mail.toJson()},
-                    {"calendar", deadline.toJson()},
+                    {"calendar", calendar},
                     {"noteTags", QJsonArray::fromStringList(c->noteTags())},
                     {"weatherKey", weatherKey},
                     {"accounts", accounts}}));
@@ -515,6 +527,12 @@ bool CloudSync::apply(const QJsonObject &r) {
         if (p["calendar"].toObject().contains("commonTags") &&
             !p["calendar"].toObject()["commonTags"].isArray())
             return false;
+        const auto calendar = p["calendar"].toObject();
+        for (const auto key : {"quietStart", "quietEnd"}) {
+            const auto value = calendar[key];
+            if (calendar.contains(key) && (!value.isDouble() || value.toDouble() != value.toInt() || value.toInt() < 0 || value.toInt() > 23))
+                return false;
+        }
         const int interval = mail["pollingInterval"].toInt(5);
         if (interval != -1 && (interval < 1 || interval > 1440))
             return false;
@@ -554,6 +572,9 @@ bool CloudSync::apply(const QJsonObject &r) {
         {
             QSettings candidate(ini, QSettings::IniFormat);
             candidate.setValue("weatherKey", p["weatherKey"].toString());
+            for (const auto key : {"quietStart", "quietEnd"})
+                if (calendar.contains(key))
+                    candidate.setValue(key, calendar[key].toInt());
             candidate.sync();
             if (candidate.status() != QSettings::NoError)
                 return false;
@@ -579,6 +600,7 @@ bool CloudSync::apply(const QJsonObject &r) {
             c->reload();
             accounts->reload();
         }
+        ddl->setQuiet(settings.value("quietStart", 23).toInt(), settings.value("quietEnd", 7).toInt());
         emit c->homeWeatherChanged();
         emit c->mailBasicalChanged();
         emit c->deadlineChanged();
@@ -689,6 +711,8 @@ bool CloudSync::prepareReconnect() {
     for (auto it = conflicts.begin(); it != conflicts.end(); ++it) {
         if (local.contains(it.key()))
             continue;
+        if (it.value().toObject()["remote"].isNull())
+            continue;
         auto r = it.value().toObject()["remote"].toObject();
         r["deleted"] = true;
         r["payload"] = QJsonObject{};
@@ -745,11 +769,11 @@ void CloudSync::next() {
                 shadow[key] = accepted;
                 state["shadow"] = shadow;
             } else {
-                if (!r["conflict"].isObject()) {
+                if (!r.contains("conflict") || (!r["conflict"].isObject() && !r["conflict"].isNull())) {
                     finish("服务端冲突响应无效");
                     return;
                 }
-                if (same(request, r["conflict"].toObject())) {
+                if (r["conflict"].isObject() && same(request, r["conflict"].toObject())) {
                     auto shadow = state["shadow"].toObject();
                     shadow[key] = r["conflict"];
                     state["shadow"] = shadow;
@@ -872,7 +896,7 @@ void CloudSync::pushVault() {
             return;
         }
         CloudConnection::instance()->requestMethod(
-            "DELETE", "/v1/vault/items/" + id + "?base=" + QString::number(rev), {},
+            "DELETE", "/v1/vault/items/" + QString::fromLatin1(QUrl::toPercentEncoding(id)) + "?base=" + QString::number(rev), {},
             [this, id, item, guard = QPointer<CloudSync>(this)](const QJsonObject &r, const QString &error) {
                 if (!guard)
                     return;
@@ -932,7 +956,7 @@ void CloudSync::pushVault() {
         QJsonObject cleanItem{{"id", item["id"]}, {"title", item["title"]}, {"cipher", item["cipher"]}};
         QJsonObject body{{"item", cleanItem}, {"base", rev}, {"op", QUuid::createUuid().toString(QUuid::WithoutBraces)}};
         const QString method = rev == 0 ? "POST" : "PUT";
-        const QString endpoint = rev == 0 ? "/v1/vault/items" : "/v1/vault/items/" + id;
+        const QString endpoint = rev == 0 ? "/v1/vault/items" : "/v1/vault/items/" + QString::fromLatin1(QUrl::toPercentEncoding(id));
         CloudConnection::instance()->requestMethod(
             method, endpoint, body,
             [this, id, item, guard = QPointer<CloudSync>(this)](const QJsonObject &r, const QString &error) {
@@ -1018,33 +1042,61 @@ void CloudSync::finish(const QString &error) {
         emit status("云端同步失败：" + error);
         return;
     }
-    if (CloudConnection::enabled()) {
-        CloudConnection::instance()->requestMethod(
-            "GET", "/v1/mail/mutes", {},
-            [](const QJsonObject &r, const QString &err) {
-                if (!err.isEmpty())
-                    return;
-                QStringList patterns;
-                for (const auto &v : r["mutes"].toArray())
-                    patterns.append(v.toObject()["pattern"].toString());
-                MailManager::getInstance()->setMutedPatterns(patterns);
-            });
-    }
     const int count = state["conflicts"].toObject().size();
     emit status(count ? QString("有 %1 项同步冲突，请在设置中处理").arg(count)
                       : "云端同步完成 " + QDateTime::currentDateTime().toString("HH:mm:ss"));
+    if (CloudConnection::enabled()) {
+        auto *mail = MailManager::getInstance();
+        const auto previousPatterns = mail->mutedPatterns();
+        CloudConnection::instance()->requestMethod(
+            "GET", "/v1/mail/mutes", {},
+            [guard = QPointer<CloudSync>(this), mail, previousPatterns](const QJsonObject &r, const QString &err) {
+                if (!guard)
+                    return;
+                if (!err.isEmpty()) {
+                    emit guard->status("静音规则拉取失败：" + err);
+                    return;
+                }
+                const auto mutes = r.value("mutes");
+                if (!mutes.isArray()) {
+                    emit guard->status("静音规则拉取失败：规则列表无效");
+                    return;
+                }
+                QStringList patterns;
+                for (const auto &mute : mutes.toArray()) {
+                    const QString pattern = mute.toObject().value("pattern").toString();
+                    if (pattern.trimmed().isEmpty()) {
+                        emit guard->status("静音规则拉取失败：规则列表无效");
+                        return;
+                    }
+                    patterns.append(pattern);
+                }
+                // A confirmed change may have updated the rules while the list was in flight.
+                if (mail->mutedPatterns() == previousPatterns)
+                    mail->setMutedPatterns(patterns);
+            });
+    }
     emit synced();
 }
 bool CloudSync::resolveConflict(const QString &key, bool keepLocal) {
     auto conflicts = state["conflicts"].toObject();
     if (!conflicts.contains(key))
         return false;
-    const auto remote = conflicts[key].toObject()["remote"].toObject();
+    const auto remoteValue = conflicts[key].toObject()["remote"];
+    const bool remoteMissing = remoteValue.isNull();
+    auto remote = remoteValue.toObject();
     const auto local = snapshot()[key].toObject();
+    if (remoteMissing && !keepLocal) {
+        const auto kind = key.section(':', 0, 0);
+        const auto id = key.section(':', 1);
+        if ((kind != "calendar" && kind != "note") || id.isEmpty())
+            return false;
+        remote = QJsonObject{{"kind", kind}, {"id", id}, {"deleted", true}, {"payload", QJsonObject{}}};
+    }
     auto archive = state["resolved"].toArray();
     archive.append(QJsonObject{{"key", key},
                                {"local", local},
-                               {"remote", remote},
+                               {"remote", remoteValue},
                                {"chosen", keepLocal ? "local" : "remote"},
                                {"time", QDateTime::currentDateTime().toString(Qt::ISODate)}});
     state["resolved"] = archive;
@@ -1057,9 +1109,13 @@ bool CloudSync::resolveConflict(const QString &key, bool keepLocal) {
             emit status("冲突版本应用失败，日志已保留");
             return false;
         }
-    } else {
+    }
+    if (keepLocal || remoteMissing) {
         auto shadow = state["shadow"].toObject();
-        shadow[key] = remote;
+        if (remoteMissing)
+            shadow.remove(key);
+        else
+            shadow[key] = remote;
         state["shadow"] = shadow;
     }
     conflicts.remove(key);
@@ -1113,6 +1169,8 @@ void CloudSync::showConflicts() {
                            QMessageBox::NoButton, QApplication::activeWindow());
         auto localButton = dialog.addButton("保留本机", QMessageBox::AcceptRole);
         auto remoteButton = dialog.addButton("使用云端", QMessageBox::DestructiveRole);
+        if (conflict["remote"].isNull() && !key.startsWith("calendar:") && !key.startsWith("note:"))
+            remoteButton->setEnabled(false);
         dialog.addButton("稍后处理", QMessageBox::RejectRole);
         auto visible = [](QJsonObject value) {
             auto p = value["payload"].toObject();
@@ -1123,7 +1181,8 @@ void CloudSync::showConflicts() {
             }
             return QString::fromUtf8(QJsonDocument(value).toJson(QJsonDocument::Indented));
         };
-        dialog.setDetailedText("本机：\n" + visible(local) + "\n云端：\n" + visible(remote));
+        dialog.setDetailedText("本机：\n" + visible(local) + "\n云端：\n" +
+                               (conflict["remote"].isNull() ? QString("无记录") : visible(remote)));
         dialog.exec();
         if (dialog.clickedButton() != localButton && dialog.clickedButton() != remoteButton)
             break;

@@ -187,7 +187,13 @@ class AgentService:
             target = str(params.get("target") or "").strip()
             kind = int(params.get("kind", 1 if target.startswith(("http://", "https://")) else 2))
             if kind == 1:
-                payload = {"kind": 1, "title": title, "target": target, "tags": str(params.get("tags") or "")}
+                payload = {
+                    "kind": 1,
+                    "targetType": "website",
+                    "title": title,
+                    "target": target,
+                    "tags": str(params.get("tags") or ""),
+                }
             else:
                 kind = 2
                 payload = {
@@ -290,6 +296,8 @@ class AgentService:
                 self.store._put(db, "calendar", payload["id"], payload, False)
             elif atype == "create_note":
                 kind = int(params.get("kind", 2))
+                if kind == 1 and "targetType" not in params:
+                    params = {**params, "targetType": "website"}
                 note = record_service.prepare_note(params)
                 self.store._put(db, "note", note["id"], note, False)
                 order_id = str(kind)
@@ -322,6 +330,8 @@ class AgentService:
         if action["status"] != "pending":
             return action
         updated = self.store.update_pending_action(action_id, "cancelled")
+        if updated is None:
+            raise LookupError("待确认操作不存在")
         self.store.append_chat_message("assistant", f"已取消操作：{action['summary']}")
         return updated
 

@@ -24,6 +24,7 @@ class ChatWidget : public QWidget {
     void appendBubble(const QString &role, const QString &text);
     void showPendingCard(const QJsonObject &action);
     void clearPendingCard();
+    void refreshPendingAction();
     void handleActionDecision(const QString &actionId, bool confirm);
     void setBusy(bool busy);
 
@@ -39,4 +40,6 @@ class ChatWidget : public QWidget {
     QPushButton *m_briefBtn = nullptr;
     QPushButton *m_clearBtn = nullptr;
     QString m_pendingActionId;
+    quint64 m_pendingRevision = 0;
+    bool m_actionSubmitting = false;
 };

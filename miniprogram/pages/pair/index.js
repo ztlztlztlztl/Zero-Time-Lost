@@ -5,24 +5,37 @@ Page({
     serverUrl: 'https://ztl08.cn',
     code: '',
     deviceName: '我的微信',
+    deviceNameLength: 4,
     busy: false
   },
-  onLoad() {
+  onLoad(options) {
     const app = getApp();
     if (app.globalData.serverUrl) this.setData({ serverUrl: app.globalData.serverUrl });
+    if (options.manual === '1') return;
     if (app.globalData.deviceToken) {
       wx.switchTab({ url: '/pages/home/index' });
       return;
     }
-    api.tryRelogin(this.data.serverUrl).then((ok) => {
-      if (ok) wx.switchTab({ url: '/pages/home/index' });
+    api.tryRelogin(this.data.serverUrl).then((result) => {
+      if (result.ok) wx.switchTab({ url: '/pages/home/index' });
+      else if (!result.unbound) wx.showToast({ title: result.error.message, icon: 'none', duration: 2500 });
     });
   },
   onUrlInput(e) { this.setData({ serverUrl: e.detail.value.trim() }); },
   onCodeInput(e) { this.setData({ code: e.detail.value.trim() }); },
-  onNameInput(e) { this.setData({ deviceName: e.detail.value }); },
+  onNameInput(e) {
+    const chars = Array.from(e.detail.value);
+    const deviceName = chars.slice(0, 64).join('');
+    this.setData({ deviceName, deviceNameLength: Math.min(chars.length, 64) });
+    if (chars.length > 64) wx.showToast({ title: '设备名称最多 64 个字符', icon: 'none' });
+    return deviceName;
+  },
   onPair() {
     const { serverUrl, code, deviceName } = this.data;
+    if (Array.from(deviceName).length > 64) {
+      wx.showToast({ title: '设备名称最多 64 个字符', icon: 'none' });
+      return;
+    }
     if (!/^https:\/\/.+/.test(serverUrl)) {
       wx.showToast({ title: '请填写 https:// 开头的域名', icon: 'none' });
       return;
@@ -41,8 +54,10 @@ Page({
         }
         api.pairDevice(serverUrl, code, loginRes.code, deviceName || '我的微信')
           .then((res) => {
+            const tok = [res && res.token, res && res.deviceToken]
+              .find((value) => typeof value === 'string' && value.trim());
+            if (!tok) throw new Error('配对响应缺少有效令牌');
             const app = getApp();
-            const tok = res.token || res.deviceToken;
             app.globalData.serverUrl = serverUrl;
             app.globalData.deviceToken = tok;
             wx.setStorageSync('ztl_server_url', serverUrl);

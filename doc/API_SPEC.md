@@ -1,4 +1,4 @@
-# Z.T.L 服务端 API
+# Z.T.L v3.2 服务端 API
 
 依据当前工作区的 [项目地图](PROJECT_MAP.md) 和 [FastAPI 入口](../server/app.py) 静态核对。应用注册了 **58 个 HTTP 方法与路径组合**，WebSocket 和 RPC 路由均未注册。FastAPI 的 OpenAPI、Swagger UI 和 ReDoc 路由已关闭。
 
@@ -284,7 +284,7 @@ POST 回调只处理文本。`toUser` 非空时要求发件人匹配。非文本
 | 14 | 应用与代理的错误响应头、正文。 | 测试机直连与经代理的应用 500 均无 `X-Request-ID`，正文为纯文本 `Internal Server Error`。同代理保留应用 401 的 `X-Request-ID`。向 HTTPS 测试入口发送 8 MiB 加 1 字节的请求，Nginx 返回 413 `text/html`，页面标题为 `413 Request Entity Too Large`，无请求 ID。 [server/app.py:168](../server/app.py#L168)、[server/nginx.conf:18](../server/nginx.conf#L18) |
 | 19 | ACME 静态路由与签发条件。 | 合成挑战文件经 HTTP 返回 200 `text/plain` 且正文匹配，缺失文件返回 404，普通 HTTP 请求返回 301 并保留路径与查询。静态判断是该 webroot 路径和路由没有发现配置问题。按仓库部署逻辑，仅有 IP 时默认用自签名证书，选择该脚本的 Let’s Encrypt 模式须提供域名。若要进一步核实实际签发，可用指向该机器的测试域名和外部可访问的 80 端口，然后回传 Certbot 结果和挑战 URL 的状态码即可。 [server/nginx.conf:4](../server/nginx.conf#L4)、[server/compose.yaml:29](../server/compose.yaml#L29)、[deploy/scripts/bootstrap_worker.py:72](../deploy/scripts/bootstrap_worker.py#L72)、[deploy/scripts/bootstrap_worker.py:385](../deploy/scripts/bootstrap_worker.py#L385)、[deploy/scripts/bootstrap_worker.py:563](../deploy/scripts/bootstrap_worker.py#L563) |
 | 32 | 真实高德的天气字段与缓存。 | 城市编码 `110101`、`310101`、`440106` 的真实刷新与缓存均为 200。每个城市的缓存对象与刷新对象相同，均含字符串 `temperature`、`weather`、空字符串 `error`，以及整数 `attempted`、`updated`。 [server/jobs.py:193](../server/jobs.py#L193) |
-| 161 | 历史归档升级后的接口字段。 | 抽查 [v2 发布 ZIP](../v2-release/ztl-server-2.0.0.zip) 和 [v3 发布 ZIP](../v3-release/ztl-server-3.0.0.zip) 内的 `scripts/mail_worker.py:144`，两版摘要均写入五个标准字段。测试机升级含三种合成负载的 v2 表后，HTTP 返回完整标准摘要，并保留变体中的 `subject: null` 和自定义数组键。空负载不补摘要键，三条均为 `legacy=true`、`readOnly=true` 且 `uid` 以 `legacy:` 开头。如需另外盘点实际业务库中有哪些扩展字段，可提供少量脱敏记录的键名和 JSON 类型，保留 `null` 与缺失的区别。 [server/store.py:319](../server/store.py#L319)、[server/app.py:546](../server/app.py#L546) |
+| 161 | 历史归档升级后的接口字段。 | 抽查 v2 发布 ZIP 和 v3 发布 ZIP 内的 `scripts/mail_worker.py:144`，两版摘要均写入五个标准字段。测试机升级含三种合成负载的 v2 表后，HTTP 返回完整标准摘要，并保留变体中的 `subject: null` 和自定义数组键。空负载不补摘要键，三条均为 `legacy=true`、`readOnly=true` 且 `uid` 以 `legacy:` 开头。如需另外盘点实际业务库中有哪些扩展字段，可提供少量脱敏记录的键名和 JSON 类型，保留 `null` 与缺失的区别。 [server/store.py:319](../server/store.py#L319)、[server/app.py:546](../server/app.py#L546) |
 | 213 | 异常 `sharedSettings` 迁移。 | 已解决。空对象被跳过，缺 `weather` 与数组形状的 `weather` 分别记录 `KeyError` 与 `AttributeError` 并返回 500。可识别的城市列表校验错误返回 422 JSON。 [server/store.py:723](../server/store.py#L723)、[server/validation.py:155](../server/validation.py#L155)、[server/app.py:650](../server/app.py#L650) |
 | 231 | 助手聊天的非字符串消息。 | 已解决。实测 `null`、`0`、空对象和空数组返回 400 JSON，非零整数或非空对象返回 500 且记录 `.strip()` 的 `AttributeError`。 [server/app.py:696](../server/app.py#L696)、[server/agent.py:216](../server/agent.py#L216) |
 | 250 | 企业微信配置的非法整数转换。 | 已解决。无法转换的非空 `agentId` 字符串返回 500，日志为 `ValueError`。 [server/app.py:760](../server/app.py#L760)、[server/store.py:1029](../server/store.py#L1029) |

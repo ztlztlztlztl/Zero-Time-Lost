@@ -720,11 +720,12 @@ class Store:
                 if not exists("mailflag", identity):
                     self._put(db, "mailflag", identity, flags)
                     counts["mailFlags"] += 1
-            if bundle.get("sharedSettings") and not exists("settings", "shared"):
-                settings = bundle["sharedSettings"]
-                validation.settings(settings)
-                self._put(db, "settings", "shared", settings)
-                counts["sharedSettings"] += 1
+            if not exists("settings", "shared"):
+                settings = bundle.get("sharedSettings")
+                if settings is not None and settings != {}:
+                    validation.settings(settings)
+                    self._put(db, "settings", "shared", settings)
+                    counts["sharedSettings"] += 1
         return counts
 
     # ---------------------------------------------------------------- agent / chat

@@ -153,6 +153,16 @@ def calendar(p):
 
 
 def settings(p):
+    need(isinstance(p, dict), "settings", "需要对象")
+    for key in ("weather", "mail", "calendar", "noteTags", "weatherKey", "accounts"):
+        need(key in p, "settings." + key, "缺少字段")
+    for key in ("weather", "mail", "calendar"):
+        need(isinstance(p[key], dict), "settings." + key, "需要对象")
+    need(isinstance(p["accounts"], list), "settings.accounts", "需要列表")
+    for i, account in enumerate(p["accounts"]):
+        path = f"settings.accounts[{i}]"
+        need(isinstance(account, dict), path, "需要对象")
+        need(isinstance(account.get("address"), str), path + ".address", "需要字符串")
     cities = p["weather"].get("savedCities", [])
     need(isinstance(cities, list) and len(cities) <= 100, "settings.weather.savedCities", "城市列表无效")
     codes = set()

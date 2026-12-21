@@ -22,7 +22,7 @@ from . import almanac, calendar_engine, validation, record_service
 from fastapi.responses import HTMLResponse, PlainTextResponse, Response, JSONResponse
 from . import landing
 from .agent import AgentService, AgentUpstreamError, request_id
-from .wecom import WeComService
+from .wecom import WeComService, WeComUpstreamError
 
 CAPABILITIES = ["sync", "mail", "weather", "cloud-v3", "calendar-engine", "almanac", "vault", "pairing", "mute", "reminders", "agent", "wecom"]
 
@@ -258,11 +258,18 @@ def create_app(path=None, token=None, background=True, wx_resolver=None):
                 async with httpx.AsyncClient(timeout=10) as http:
                     response = await http.get("https://api.weixin.qq.com/sns/jscode2session", params=dict(
                         appid=app_id, secret=app_secret, js_code=wx_code, grant_type="authorization_code"))
-                openid = response.json().get("openid")
-            except Exception:
+                response.raise_for_status()
+                data = response.json()
+            except (httpx.HTTPError, ValueError):
                 raise HTTPException(502, "微信登录服务暂不可用") from None
-            if not openid:
+            if not isinstance(data, dict):
+                raise HTTPException(502, "微信登录服务暂不可用")
+            errcode = data.get("errcode", 0)
+            if type(errcode) is int and errcode in (40029, 40163):  # Invalid or already used login code.
                 raise HTTPException(401, "微信登录凭证无效")
+            openid = data.get("openid")
+            if type(errcode) is not int or errcode != 0 or not isinstance(openid, str) or not openid.strip():
+                raise HTTPException(502, "微信登录服务暂不可用")
             return openid
         raise HTTPException(400, "尚未配置小程序 AppID / AppSecret")
 
@@ -695,7 +702,10 @@ def create_app(path=None, token=None, background=True, wx_resolver=None):
 
     @client.post("/v1/agent/chat")
     def post_agent_chat(body: dict):
-        message = (body or {}).get("message") or ""
+        message = (body or {}).get("message")
+        if message is not None and not isinstance(message, str):
+            raise HTTPException(422, "message: 需要字符串")
+        message = message or ""
         try:
             return agent_svc.chat(message)
         except AgentUpstreamError as exc:
@@ -766,6 +776,11 @@ def create_app(path=None, token=None, background=True, wx_resolver=None):
         for k in ("secret", "callbackToken", "encodingAesKey"):
             if k in body and isinstance(body[k], str) and not body[k].startswith("***"):
                 patch[k] = body[k].strip()
+        if patch.get("agentId") is not None:
+            try:
+                patch["agentId"] = int(patch["agentId"]) if str(patch["agentId"]).strip() else 0
+            except (ValueError, TypeError, OverflowError):
+                raise HTTPException(422, "agentId: 需要整数") from None
         cfg = dict(store.save_wecom_config(patch))
         for k, hk in (("secret", "hasSecret"), ("callbackToken", "hasCallbackToken"), ("encodingAesKey", "hasEncodingAesKey")):
             val = cfg.get(k) or ""
@@ -775,9 +790,14 @@ def create_app(path=None, token=None, background=True, wx_resolver=None):
 
     @admin.post("/v1/wecom/test")
     def test_wecom_push(body: dict = None):
-        msg = ((body or {}).get("message") or "").strip() or "Z.T.L 企业微信推送测试成功 🎉"
+        msg = (body or {}).get("message")
+        if msg is not None and not isinstance(msg, str):
+            raise HTTPException(422, "message: 需要字符串")
+        msg = (msg or "").strip() or "Z.T.L 企业微信推送测试成功 🎉"
         try:
             return {"ok": True, "result": wecom_svc.send_text(msg)}
+        except WeComUpstreamError as exc:
+            raise HTTPException(502, str(exc))
         except ValueError as exc:
             raise HTTPException(400, str(exc))
 

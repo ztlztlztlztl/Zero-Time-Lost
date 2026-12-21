@@ -34,16 +34,30 @@ void HomeWeatherService::updateWeather(bool force){
             const auto config=ConfigManager::getInstance()->getHomeweather();
             if(config.currentCityIndex<0||config.currentCityIndex>=config.savedCities.size()||config.savedCities[config.currentCityIndex].code!=city.code)return;
             const auto failure=!error.isEmpty()?error:r["error"].toString();
-            if(r["temperature"].isString()&&r["weather"].isString()){
-                CityWeatherInfo info;info.cityCode=city.code;info.temperature=r["temperature"].toString();
-                info.weather=r["weather"].toString()+" · "+QDateTime::fromSecsSinceEpoch(r["updated"].toInteger()).toString("MM-dd HH:mm");
-                if(!failure.isEmpty())info.weather+="（缓存；"+failure+"）";
-                info.timestamp=r["updated"].toInteger();CacheManager::getInstance()->updateWeatherCache(info);
-                publish(city.name,info.temperature,info.weather,failure.isEmpty()?r["weather"].toString():QString());
-            }else{
+            const auto temperatureValue=r["temperature"];
+            const auto weatherValue=r["weather"];
+            const auto temperature=temperatureValue.isString()?temperatureValue.toString():
+                (temperatureValue.isDouble()?QString::number(temperatureValue.toDouble(), 'g', 15):QString());
+            const auto weather=weatherValue.isString()?weatherValue.toString():QString();
+            if(!failure.isEmpty()){
                 const auto old=CacheManager::getInstance()->getCityWeatherInfo(city.code);
-                publish(city.name,old.timestamp>0?old.temperature:"--",failure.isEmpty()?"云端暂无天气数据":failure);
+                const auto cachedTemperature=!temperature.isEmpty()?temperature:(old.timestamp>0?old.temperature:QString());
+                const auto cachedWeather=!weather.isEmpty()?weather:(old.timestamp>0?old.weather:QString());
+                if(!cachedTemperature.isEmpty()||!cachedWeather.isEmpty())
+                    publish(city.name,cachedTemperature.isEmpty()?"--":cachedTemperature,
+                            (cachedWeather.isEmpty()?QString("天气不可用"):cachedWeather)+"（缓存；"+failure+"）");
+                else publish(city.name,"--","天气不可用："+failure);
+                return;
             }
+            CityWeatherInfo info;info.cityCode=city.code;
+            info.temperature=temperature.isEmpty()?"--":temperature;
+            const auto description=weather.isEmpty()?QString("天气不可用"):weather;
+            info.timestamp=r["updated"].toInteger();
+            if(info.timestamp<=0)info.timestamp=QDateTime::currentSecsSinceEpoch();
+            info.weather=description+" · "+QDateTime::fromSecsSinceEpoch(info.timestamp).toString("MM-dd HH:mm");
+            CacheManager::getInstance()->updateWeatherCache(info);
+            publish(city.name,info.temperature,info.weather,weather);
+
         });return;
     }
     const auto key=QSettings().value("weatherKey").toString().trimmed();

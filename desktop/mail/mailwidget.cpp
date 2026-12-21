@@ -4,6 +4,8 @@
 #include "mailwidget.h"
 #include "mailmanager.h"
 #include "mailstyle.h"
+#include <QPointer>
+#include <QUrl>
 
 MailWidget::MailWidget(MailGetService *department,QWidget *parent):QWidget(parent),m_mailGetService(department){
     setAttribute(Qt::WA_StyledBackground,true);setObjectName("mailPage");setStyleSheet(UiPalette::style(MailStyle::sheet));
@@ -29,25 +31,102 @@ MailWidget::MailWidget(MailGetService *department,QWidget *parent):QWidget(paren
     auto backKey=new QShortcut(QKeySequence(Qt::Key_Escape),reading);backKey->setContext(Qt::WidgetWithChildrenShortcut);connect(backKey,&QShortcut::activated,backButton,&QPushButton::click);
     connect(starButton,&QPushButton::clicked,this,[this]{if(!MailManager::getInstance()->setStar(selected.ownerEmail,selected.uid,!selected.starred))return;selected.starred=!selected.starred;starButton->setText(selected.starred?"取消收藏":"收藏");});
     connect(muteButton,&QPushButton::clicked,this,[this]{
+        auto *mgr = MailManager::getInstance();
+        const QString pattern = mgr->matchingMutePattern(selected.sender);
+        if (!pattern.isEmpty()) {
+            auto removePattern = [mgr, pattern] {
+                auto patterns = mgr->mutedPatterns();
+                patterns.removeAll(pattern);
+                mgr->setMutedPatterns(patterns);
+            };
+            if (!CloudConnection::enabled()) {
+                removePattern();
+                muteButton->setText(mgr->isMutedSender(selected.sender) ? "取消静音" : "静音发件人");
+                return;
+            }
+
+            muteButton->setEnabled(false);
+            auto finish = [widget = QPointer<MailWidget>(this), mgr](const QString &error) {
+                if (!widget)
+                    return;
+                widget->muteButton->setEnabled(true);
+                widget->muteButton->setText(mgr->isMutedSender(widget->selected.sender) ? "取消静音" : "静音发件人");
+                const QString message = error.isEmpty() ? QString("静音规则已更新") : "取消静音失败：" + error;
+                widget->syncStatus->setText(message);
+                widget->syncStatus->setToolTip(message);
+            };
+            const QString path = "/v1/mail/mutes?pattern=" + QString::fromLatin1(QUrl::toPercentEncoding(pattern));
+            auto *cloud = CloudConnection::instance();
+            cloud->requestMethod("DELETE", path, {}, [cloud, mgr, removePattern, finish](const QJsonObject &result, const QString &error) {
+                if (!error.isEmpty() || !result.value("ok").isBool()) {
+                    finish(error.isEmpty() ? QString("删除规则响应无效") : error);
+                    return;
+                }
+                if (result.value("ok").toBool()) {
+                    removePattern();
+                    finish({});
+                    return;
+                }
+
+                cloud->requestMethod("GET", "/v1/mail/mutes", {}, [mgr, finish](const QJsonObject &result, const QString &error) {
+                    const auto mutes = result.value("mutes");
+                    if (!error.isEmpty() || !mutes.isArray()) {
+                        finish(error.isEmpty() ? QString("静音规则列表无效") : error);
+                        return;
+                    }
+                    QStringList patterns;
+                    for (const auto &mute : mutes.toArray()) {
+                        const QString pattern = mute.toObject().value("pattern").toString();
+                        if (pattern.trimmed().isEmpty()) {
+                            finish("静音规则列表无效");
+                            return;
+                        }
+                        patterns.append(pattern);
+                    }
+                    mgr->setMutedPatterns(patterns);
+                    finish({});
+                });
+            });
+            return;
+        }
+
         QString addr=selected.sender.trimmed().toLower();
         const int lt=addr.lastIndexOf('<'),gt=addr.lastIndexOf('>');
         if(lt>=0&&gt>lt)addr=addr.mid(lt+1,gt-lt-1).trimmed();
         addr.remove('"');
         if(addr.isEmpty())return;
-        auto *mgr=MailManager::getInstance();
-        auto patterns=mgr->mutedPatterns();
-        const bool currentlyMuted=mgr->isMutedSender(selected.sender);
-        if(currentlyMuted){
-            patterns.removeAll(addr);
-            mgr->setMutedPatterns(patterns);
-            muteButton->setText("静音发件人");
-            if(CloudConnection::enabled())CloudConnection::instance()->requestMethod("DELETE","/v1/mail/mutes/"+addr,{},[](const QJsonObject&,const QString&){});
-        }else{
+        if (!CloudConnection::enabled()) {
+            auto patterns = mgr->mutedPatterns();
             patterns.append(addr);
             mgr->setMutedPatterns(patterns);
             muteButton->setText("取消静音");
-            if(CloudConnection::enabled())CloudConnection::instance()->requestMethod("POST","/v1/mail/mutes",{{"pattern",addr},{"kind","email"}},[](const QJsonObject&,const QString&){});
+            return;
         }
+
+        muteButton->setEnabled(false);
+        CloudConnection::instance()->requestMethod(
+            "POST", "/v1/mail/mutes", {{"pattern", addr}},
+            [widget = QPointer<MailWidget>(this), mgr](const QJsonObject &result, const QString &error) {
+                const QString pattern = result.value("pattern").toString();
+                QString failure = error;
+                if (failure.isEmpty() && pattern.trimmed().isEmpty())
+                    failure = "添加规则响应无效";
+                if (failure.isEmpty()) {
+                    auto patterns = mgr->mutedPatterns();
+                    if (!patterns.contains(pattern)) {
+                        patterns.append(pattern);
+                        mgr->setMutedPatterns(patterns);
+                    }
+                }
+
+                if (!widget)
+                    return;
+                widget->muteButton->setEnabled(true);
+                widget->muteButton->setText(mgr->isMutedSender(widget->selected.sender) ? "取消静音" : "静音发件人");
+                const QString message = failure.isEmpty() ? QString("静音规则已更新") : "添加静音失败：" + failure;
+                widget->syncStatus->setText(message);
+                widget->syncStatus->setToolTip(message);
+            });
     });
     connect(deleteButton,&QPushButton::clicked,this,[this]{if(MailManager::getInstance()->deleteMail(selected.ownerEmail,selected.uid))backButton->click();});
     connect(m_mailSimpleDisplay,&MailSimpleDisplayWidget::refreshRequest,department,[department]{department->mailPolling(true);});

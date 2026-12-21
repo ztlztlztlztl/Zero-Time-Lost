@@ -76,23 +76,35 @@ Page({
   },
   async toggleStar() {
     const m = this.data.reading;
-    await api.updateMailFlags(m.account, m.id, { starred: !m.starred });
-    m.starred = !m.starred;
-    this.setData({ reading: m });
+    try {
+      await api.updateMailFlags(m.account, m.id, { starred: !m.starred });
+      m.starred = !m.starred;
+      this.setData({ reading: m });
+    } catch (err) {
+      wx.showModal({ title: '收藏操作失败', content: '状态可能已改变，请刷新后核对。' + (err.message || ''), showCancel: false });
+    }
   },
   async muteSender() {
     const m = this.data.reading;
     let addr = (m.from || '').trim().toLowerCase();
     const match = addr.match(/<([^>]+)>/);
     if (match) addr = match[1].trim();
-    if (!addr) return;
-    await api.addMute(addr, '小程序静音');
-    wx.showToast({ title: '已静音该发件人', icon: 'success' });
-    this.closeMail();
+    if (!addr) { wx.showToast({ title: '无法获取发件人', icon: 'none' }); return; }
+    try {
+      await api.addMute(addr, '小程序静音');
+      wx.showToast({ title: '已静音该发件人', icon: 'success' });
+      this.closeMail();
+    } catch (err) {
+      wx.showModal({ title: '静音失败', content: '规则可能已改变，请刷新后核对。' + (err.message || ''), showCancel: false });
+    }
   },
   async deleteMail() {
     const m = this.data.reading;
-    await api.updateMailFlags(m.account, m.id, { hidden: true });
-    this.closeMail();
+    try {
+      await api.updateMailFlags(m.account, m.id, { hidden: true });
+      this.closeMail();
+    } catch (err) {
+      wx.showModal({ title: '隐藏邮件失败', content: '状态可能已改变，请刷新后核对。' + (err.message || ''), showCancel: false });
+    }
   }
 });

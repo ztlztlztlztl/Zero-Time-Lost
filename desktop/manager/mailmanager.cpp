@@ -134,9 +134,9 @@ void MailManager::setMutedPatterns(const QStringList &patterns) {
     emit changed();
 }
 
-bool MailManager::isMutedSender(const QString &sender) const {
+QString MailManager::matchingMutePattern(const QString &sender) const {
     if (m_mutedPatterns.isEmpty())
-        return false;
+        return {};
     QString low = sender.trimmed().toLower();
     const int lt = low.lastIndexOf(QLatin1Char('<'));
     const int gt = low.lastIndexOf(QLatin1Char('>'));
@@ -144,16 +144,19 @@ bool MailManager::isMutedSender(const QString &sender) const {
         low = low.mid(lt + 1, gt - lt - 1).trimmed();
     low.remove(QLatin1Char('"'));
     if (low.isEmpty())
-        return false;
+        return {};
     const int at = low.lastIndexOf(QLatin1Char('@'));
     const QString domain = at >= 0 ? low.mid(at + 1) : QString();
     for (const QString &pat : m_mutedPatterns) {
         if (low == pat)
-            return true;
+            return pat;
         if (!domain.isEmpty() && (domain == pat || domain.endsWith(QLatin1Char('.') + pat)))
-            return true;
+            return pat;
     }
-    return false;
+    return {};
+}
+bool MailManager::isMutedSender(const QString &sender) const {
+    return !matchingMutePattern(sender).isEmpty();
 }
 bool MailManager::checkMail(QString address, QString uid) {
     if (!initialize() || isReadOnly(address, uid)) return false;
@@ -337,10 +340,11 @@ bool MailManager::saveBatch(const QString &address, const QJsonObject &data, boo
         if (!flags.isEmpty())
             ok = ok && applyCloudFlags(flags, false);
     }
-    ok = ok && m_mailEngine->executeNonQuery(
-                   "INSERT OR REPLACE INTO mail_retries VALUES(?,?,?)",
-                   {address, data["validity"].toString(),
-                    QJsonDocument(data["retryUids"].toArray()).toJson(QJsonDocument::Compact)});
+    if (data["retryUids"].isArray())
+        ok = ok && m_mailEngine->executeNonQuery(
+                       "INSERT OR REPLACE INTO mail_retries VALUES(?,?,?)",
+                       {address, data["validity"].toString(),
+                        QJsonDocument(data["retryUids"].toArray()).toJson(QJsonDocument::Compact)});
     if (!ok) {
         m_mailEngine->rollbackTransaction();
         return false;

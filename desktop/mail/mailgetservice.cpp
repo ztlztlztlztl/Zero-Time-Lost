@@ -57,7 +57,8 @@ void MailGetService::nextAccount(){
             if(!MailManager::getInstance()->saveBatch(account.address,data,!historyBatch))errors<<account.name+"：本地保存失败";
             else {
                 for(const auto &mv:data["messages"].toArray()){
-                    if(!MailManager::getInstance()->isMutedSender(mv.toObject()["sender"].toString())){found=true;break;}
+                    const auto message=mv.toObject();
+                    if(!message["muted"].toBool()&&!MailManager::getInstance()->isMutedSender(message["from"].toString())){found=true;break;}
                 }
                 if(data["remaining"].toInt()>0&&!historyBatch){if(++drainBatches<4){--index;}else errors<<account.name+"：本轮已保存多批邮件，仍有积压，下次继续收取";}
             }

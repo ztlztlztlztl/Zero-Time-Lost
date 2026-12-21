@@ -26,7 +26,7 @@ struct CloudProfile {
         }
         return p;
     }
-    QUrl url(QString *error, bool fixedPort = false) const {
+    QUrl url(QString *error, bool = false) const {
         error->clear();
         auto raw = host.trimmed();
         QHostAddress address;
@@ -36,8 +36,8 @@ struct CloudProfile {
         if (!result.isValid() || result.scheme() != "https" || result.host().isEmpty() ||
             !result.userInfo().isEmpty() || result.port() != -1 || result.hasQuery() ||
             result.hasFragment() || (!result.path().isEmpty() && result.path() != "/") || port < 1 ||
-            port > 65535 || fixedPort && port != 443) {
-            *error = "请填写服务器 IP 或域名；HTTPS 端口固定为 443，地址不能包含路径或端口";
+            port > 65535) {
+            *error = "请填写服务器 IP 或域名及有效的 HTTPS 端口（1–65535）；地址不能包含路径或端口";
             return {};
         }
         result.setPort(port);
@@ -115,7 +115,7 @@ struct CloudProfile {
         for (auto name : {"host", "port", "token", "ca", "enabled"})
             previous[name] = settings.value("cloud/" + QString(name));
         settings.setValue("cloud/host", base.host());
-        settings.setValue("cloud/port", 443);
+        settings.setValue("cloud/port", port);
         settings.setValue("cloud/token", protectedToken);
         settings.setValue("cloud/ca", caPath);
         settings.setValue("cloud/enabled", enabled);

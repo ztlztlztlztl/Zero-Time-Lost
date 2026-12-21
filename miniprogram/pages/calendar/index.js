@@ -1,8 +1,11 @@
 const api = require('../../utils/api');
-const localDate = (date) => {
+const shanghaiDate = (date) => {
+  date = new Date(date.getTime() + 8 * 60 * 60 * 1000);
   const pad = (value) => (value < 10 ? '0' + value : '' + value);
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
 };
+
+const today = shanghaiDate(new Date());
 
 Page({
   data: {
@@ -10,15 +13,15 @@ Page({
     overdue: [],
     groups: [],
     agendaError: '',
-    year: new Date().getFullYear(),
-    month: new Date().getMonth() + 1,
+    year: Number(today.slice(0, 4)),
+    month: Number(today.slice(5, 7)),
     cells: [],
-    selectedDate: localDate(new Date()),
+    selectedDate: today,
     dayEvents: [],
     monthOccMap: {},
     showModal: false,
     formTitle: '',
-    formDate: localDate(new Date()),
+    formDate: today,
     formTime: '18:00'
   },
   onShow() {
@@ -41,7 +44,7 @@ Page({
       const fmt = (it) => Object.assign({}, it, { dueText: it.due ? it.due.slice(0, 16).replace('T', ' ') : '' });
       const byDate = new Map();
       (res.upcoming || []).forEach((item) => {
-        const date = item.date || (item.due || item.start || '').slice(0, 10);
+        const date = item.date;
         if (!date) return;
         if (!byDate.has(date)) byDate.set(date, []);
         byDate.get(date).push(fmt(item));
@@ -59,11 +62,11 @@ Page({
   async loadMonth() {
     const { year, month } = this.data;
     const pad = (n) => (n < 10 ? '0' + n : '' + n);
-    const first = new Date(year, month - 1, 1);
-    const offset = (first.getDay() + 6) % 7;
-    const start = new Date(year, month - 1, 1 - offset);
-    const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 41);
-    const fmtDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const first = new Date(Date.UTC(year, month - 1, 1));
+    const offset = (first.getUTCDay() + 6) % 7;
+    const start = new Date(Date.UTC(year, month - 1, 1 - offset));
+    const end = new Date(Date.UTC(year, month - 1, 1 - offset + 41));
+    const fmtDate = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
     const fromStr = fmtDate(start);
     const toStr = fmtDate(end);
     try {
@@ -73,20 +76,20 @@ Page({
       ]);
       const occMap = {};
       (occRes.occurrences || []).forEach((o) => {
-        const d = (o.due || o.labelDate || o.start || '').slice(0, 10);
+        const d = o.date;
         if (d) { (occMap[d] = occMap[d] || []).push(o); }
       });
       const almMap = {};
       (almRes.days || []).forEach((d) => { almMap[d.date] = d; });
       const cells = [];
       for (let i = 0; i < 42; i++) {
-        const cur = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+        const cur = new Date(Date.UTC(year, month - 1, 1 - offset + i));
         const ds = fmtDate(cur);
         const a = almMap[ds] || {};
         cells.push({
           date: ds,
-          day: cur.getDate(),
-          inMonth: cur.getMonth() + 1 === month,
+          day: cur.getUTCDate(),
+          inMonth: cur.getUTCMonth() + 1 === month,
           lunar: a.solarTerm || (a.festivals || [])[0] || a.lunarDay || '',
           holiday: a.statutory ? (a.statutory.isOffDay ? 'rest' : 'work') : '',
           hasEvents: !!(occMap[ds] && occMap[ds].length)
@@ -119,13 +122,21 @@ Page({
   },
   async completeItem(e) {
     const { id, key } = e.currentTarget.dataset;
-    await api.occurrenceAction(id, key || '', 'complete');
-    this.loadAgenda();
+    try {
+      await api.occurrenceAction(id, key || '', 'complete');
+      this.loadAgenda();
+    } catch (err) {
+      wx.showModal({ title: '完成操作失败', content: '状态可能已改变，请刷新后核对。' + (err.message || ''), showCancel: false });
+    }
   },
   async deleteItem(e) {
     const { id } = e.currentTarget.dataset;
-    await api.deleteCalendarItem(id);
-    this.loadAgenda();
+    try {
+      await api.deleteCalendarItem(id);
+      this.loadAgenda();
+    } catch (err) {
+      wx.showModal({ title: '删除失败', content: '状态可能已改变，请刷新后核对。' + (err.message || ''), showCancel: false });
+    }
   },
   openCreate() { this.setData({ showModal: true, formTitle: '' }); },
   closeCreate() { this.setData({ showModal: false }); },

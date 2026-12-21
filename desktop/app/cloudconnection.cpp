@@ -59,6 +59,13 @@ void CloudConnection::requestMethod(const QString &method,const QString &path,co
             else if(!detailText.isEmpty())message=detailText;
             else if(reply->error()==QNetworkReply::SslHandshakeFailedError)message="云端 HTTPS 验证失败，请检查 IP、系统时间及证书文件";
             else message="云端连接失败（HTTP "+QString::number(http)+"），本地修改已保留";
+            if(http>0&&!message.contains("HTTP "+QString::number(http)))
+                message+="（HTTP "+QString::number(http)+"）";
+            const auto errorCode=doc["errorCode"].toString().trimmed();
+            auto requestId=QString::fromUtf8(reply->rawHeader("X-Request-ID")).trimmed();
+            if(requestId.isEmpty())requestId=doc["requestId"].toString().trimmed();
+            if(!errorCode.isEmpty())message+="\n错误码："+errorCode;
+            if(!requestId.isEmpty())message+="\n参考编号："+requestId;
             callback({},message);return;
         }
         QJsonParseError error;auto doc=QJsonDocument::fromJson(bytes,&error);
@@ -71,10 +78,22 @@ void CloudConnection::testProfile(const CloudProfile &profile,Callback callback)
     QString error;auto request=profile.request("/health",&error,20000);
     if(!error.isEmpty()){QMetaObject::invokeMethod(this,[callback,error]{callback({},error);},Qt::QueuedConnection);return;}
     auto tester=new QNetworkAccessManager(this);auto reply=tester->get(request);
-    connect(reply,&QNetworkReply::finished,this,[tester,reply,callback]{
+    connect(reply,&QNetworkReply::finished,this,[this,tester,reply,callback,profile]{
         const auto doc=QJsonDocument::fromJson(reply->readAll());const int http=reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        QString error;if(reply->error()!=QNetworkReply::NoError||http!=200)error=http==401?"访问令牌无效":"HTTPS 连接验证失败，请检查地址、证书及 443 放行状态";
+        QString error;if(reply->error()!=QNetworkReply::NoError||http!=200)error=http==401?"访问令牌无效":QString("HTTPS 连接验证失败，请检查地址、证书及端口 %1 的放行状态").arg(profile.port);
         else if(!doc.isObject()||doc.object()["protocol"]!=1)error="服务器协议不兼容";
-        callback(doc.object(),error);reply->deleteLater();tester->deleteLater();
+        reply->deleteLater();
+        if(!error.isEmpty()){callback(doc.object(),error);tester->deleteLater();return;}
+        auto changesRequest=profile.request("/v1/changes?cursor=0&limit=1",&error,20000);
+        if(!error.isEmpty()){callback({},error);tester->deleteLater();return;}
+        auto changesReply=tester->get(changesRequest);
+        connect(changesReply,&QNetworkReply::finished,this,[tester,changesReply,callback,doc]{
+            const int status=changesReply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            QString error;
+            if(status==403)error="桌面同步需要管理令牌";
+            else if(status==401)error="访问令牌无效";
+            else if(changesReply->error()!=QNetworkReply::NoError||status!=200)error="无法验证桌面同步权限，请检查云端连接";
+            callback(doc.object(),error);changesReply->deleteLater();tester->deleteLater();
+        });
     });
 }

@@ -23,6 +23,26 @@ WECOM_TOKEN_URL = "https://qyapi.weixin.qq.com/cgi-bin/gettoken"
 WECOM_SEND_URL = "https://qyapi.weixin.qq.com/cgi-bin/message/send"
 
 
+class WeComUpstreamError(Exception):
+    """A transport or malformed response from the WeCom upstream."""
+
+
+def _upstream_response(request, *args):
+    try:
+        response = request(*args)
+        if isinstance(response, dict):  # Injected clients may return decoded JSON.
+            data = response
+        else:
+            if not 200 <= response.status_code < 300:
+                raise WeComUpstreamError("企业微信服务返回异常 HTTP 状态")
+            data = response.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        raise WeComUpstreamError("企业微信服务请求或响应解析失败") from exc
+    if not isinstance(data, dict) or type(data.get("errcode")) is not int:
+        raise WeComUpstreamError("企业微信服务响应格式无效")
+    return data
+
+
 def sha1_signature(token: str, timestamp: str, nonce: str, encrypt_str: str) -> str:
     parts = sorted([str(token), str(timestamp), str(nonce), str(encrypt_str)])
     return hashlib.sha1("".join(parts).encode("utf-8")).hexdigest()
@@ -115,8 +135,8 @@ class WeComService:
     def __init__(self, store, agent_svc, http_getter=None, http_poster=None):
         self.store = store
         self.agent_svc = agent_svc
-        self.http_getter = http_getter or (lambda url, params: httpx.get(url, params=params, timeout=15, trust_env=False).json())
-        self.http_poster = http_poster or (lambda url, params, json_body: httpx.post(url, params=params, json=json_body, timeout=15, trust_env=False).json())
+        self.http_getter = http_getter or (lambda url, params: httpx.get(url, params=params, timeout=15, trust_env=False))
+        self.http_poster = http_poster or (lambda url, params, json_body: httpx.post(url, params=params, json=json_body, timeout=15, trust_env=False))
         self._token = ""
         self._token_expires = 0.0
         self._executor = ThreadPoolExecutor(max_workers=2)
@@ -134,11 +154,17 @@ class WeComService:
         secret = cfg.get("secret") or ""
         if not corp_id or not secret:
             raise ValueError("尚未配置企业微信 CorpID 或 Secret")
-        data = self.http_getter(WECOM_TOKEN_URL, {"corpid": corp_id, "corpsecret": secret})
-        if data.get("errcode", 0) != 0 or not data.get("access_token"):
+        data = _upstream_response(self.http_getter, WECOM_TOKEN_URL, {"corpid": corp_id, "corpsecret": secret})
+        if data["errcode"] != 0:
             raise ValueError(f"获取企业微信 access_token 失败 ({data.get('errcode')}): {data.get('errmsg', '')}")
+        if not isinstance(data.get("access_token"), str) or not data["access_token"].strip():
+            raise WeComUpstreamError("企业微信服务返回的 access_token 无效")
+        try:
+            expires_in = int(data.get("expires_in") or 7200)
+        except (ValueError, TypeError, OverflowError) as exc:
+            raise WeComUpstreamError("企业微信服务返回的令牌有效期无效") from exc
         self._token = data["access_token"]
-        self._token_expires = now + int(data.get("expires_in") or 7200)
+        self._token_expires = now + expires_in
         return self._token
 
     def send_text(self, content: str, to_user: str | None = None) -> dict:
@@ -155,11 +181,11 @@ class WeComService:
             "safe": 0,
         }
         token = self.get_access_token(force=False)
-        data = self.http_poster(WECOM_SEND_URL, {"access_token": token}, payload)
+        data = _upstream_response(self.http_poster, WECOM_SEND_URL, {"access_token": token}, payload)
         if data.get("errcode") in (40014, 42001):
             token = self.get_access_token(force=True)
-            data = self.http_poster(WECOM_SEND_URL, {"access_token": token}, payload)
-        code = data.get("errcode", 0)
+            data = _upstream_response(self.http_poster, WECOM_SEND_URL, {"access_token": token}, payload)
+        code = data["errcode"]
         if code == 60020:
             raise ValueError(
                 "企业微信未放行服务器可信 IP (60020)：请在企微应用管理中将服务器公网 IP 填入「企业可信 IP」。"
@@ -255,15 +281,19 @@ class WeComService:
         low = text.lower()
         if low in ("确认", "1", "yes", "ok"):
             pending = self.store.get_latest_pending_action()
+            reply = "当前没有待确认的操作。"
             if not pending:
                 if not self.store.claim_wecom_message(msg_id):
                     return ("text", "success")
-                reply = "当前没有待确认的操作。"
             else:
-                done = self.agent_svc.confirm_action(pending["id"], wecom_msg_id=msg_id)
-                if done["status"] == "duplicate":
-                    return ("text", "success")
-                reply = f"✅ 已确认并执行：{done['summary']}"
+                try:
+                    done = self.agent_svc.confirm_action(pending["id"], wecom_msg_id=msg_id)
+                except LookupError:
+                    pass
+                else:
+                    if done["status"] == "duplicate":
+                        return ("text", "success")
+                    reply = f"✅ 已确认并执行：{done['summary']}"
             return ("xml", build_reply_xml(token, aes_key, corp_id, from_user, to_user_corp, reply, timestamp, nonce))
 
         if not self.store.claim_wecom_message(msg_id):
@@ -271,11 +301,14 @@ class WeComService:
 
         if low in ("取消", "0", "no", "cancel"):
             pending = self.store.get_latest_pending_action()
-            if not pending:
-                reply = "当前没有待取消的操作。"
-            else:
-                done = self.agent_svc.cancel_action(pending["id"])
-                reply = f"❎ 已取消操作：{done['summary']}"
+            reply = "当前没有待取消的操作。"
+            if pending:
+                try:
+                    done = self.agent_svc.cancel_action(pending["id"])
+                except LookupError:
+                    pass
+                else:
+                    reply = f"❎ 已取消操作：{done['summary']}"
             return ("xml", build_reply_xml(token, aes_key, corp_id, from_user, to_user_corp, reply, timestamp, nonce))
 
         if text in ("简报", "日报", "每日简报"):
@@ -299,7 +332,14 @@ class WeComService:
                     msg = f.result()
                     if self.is_push_enabled():
                         self.send_text(msg, to_user=from_user)
+                        status = "企业微信已接受发送请求（不代表已送达）"
+                    else:
+                        status = "推送未启用或配置不完整，未发送"
                 except Exception as exc:
                     log.warning("WeCom async reply failed: %s", exc)
+                    status = "异步回复处理或发送失败"
+                self.store.append_chat_message("assistant", f"企业微信慢回复 {identity}：{status}。")
             future.add_done_callback(_push_later)
-            return ("text", "success")
+            reply = (f"回复仍在处理中。推送启用且配置完整时会尝试发送，"
+                     f"结果可在桌面或小程序的聊天历史中查看，参考编号 {identity}。")
+            return ("xml", build_reply_xml(token, aes_key, corp_id, from_user, to_user_corp, reply, timestamp, nonce))

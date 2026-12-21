@@ -42,6 +42,7 @@ class MailManager : public QObject {
     bool applyCloudFlags(const QJsonObject &flags, bool notify = true);
     void setMutedPatterns(const QStringList &patterns);
     QStringList mutedPatterns() const { return m_mutedPatterns; }
+    QString matchingMutePattern(const QString &sender) const;
     bool isMutedSender(const QString &sender) const;
   signals:
     void changed();

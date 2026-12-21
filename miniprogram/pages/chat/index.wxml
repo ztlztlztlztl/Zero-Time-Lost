@@ -11,6 +11,7 @@
     <view wx:if="{{messages.length === 0}}" class="empty">试试说：「明天下午3点项目评审」或「帮我搜一下…」</view>
     <view wx:for="{{messages}}" wx:key="id" id="msg-{{index}}" class="bubble-row">
       <view class="bubble {{item.role === 'user' ? 'bubble-user' : 'bubble-bot'}}">{{item.content}}</view>
+      <text wx:if="{{item.unconfirmed}}" class="muted">回复失败，消息未确认</text>
     </view>
   </scroll-view>
 

@@ -157,9 +157,8 @@ CloudSettings::CloudSettings(QWidget *parent) : QWidget(parent) {
     host->setPlaceholderText("服务器 IP 或域名");
     form->addRow(SettingControls::label("云端地址"), host);
     auto port = new NoWheelSpinBox;
-    port->setRange(443, 443);
-    port->setValue(443);
-    port->setEnabled(false);
+    port->setRange(1, 65535);
+    port->setValue(settings.value("cloud/port", 443).toInt());
     form->addRow(SettingControls::label("HTTPS 端口"), port);
     auto token = new QLineEdit;
     token->setEchoMode(QLineEdit::Password);
@@ -207,6 +206,7 @@ CloudSettings::CloudSettings(QWidget *parent) : QWidget(parent) {
     };
     for (auto field : {host, token, ca})
         connect(field, &QLineEdit::textChanged, this, invalidateTest);
+    connect(port, &QSpinBox::valueChanged, this, invalidateTest);
     connect(enabled, &QCheckBox::toggled, this, [test, attempt](bool checked) {
         ++*attempt;
         test->setEnabled(true);
@@ -232,6 +232,7 @@ CloudSettings::CloudSettings(QWidget *parent) : QWidget(parent) {
         }
         CloudProfile candidate;
         candidate.host = host->text().trimmed();
+        candidate.port = port->value();
         candidate.enabled = enabled->isChecked();
         candidate.token = token->text().trimmed();
         try {
@@ -454,12 +455,14 @@ CloudSettings::CloudSettings(QWidget *parent) : QWidget(parent) {
             return;
         }
         const auto id = item->data(Qt::UserRole).toString();
-        CloudConnection::instance()->requestMethod("DELETE", "/v1/devices/" + id, {}, [status, loadDevices](const QJsonObject &, const QString &err) {
+        CloudConnection::instance()->requestMethod("DELETE", "/v1/devices/" + id, {}, [status, loadDevices](const QJsonObject &result, const QString &err) {
             if (!err.isEmpty()) {
                 status->setText(err);
                 return;
             }
-            status->setText("设备已解绑");
+            status->setText(result["ok"].isBool()
+                                ? (result["ok"].toBool() ? "设备已解绑" : "本次无变更")
+                                : "设备解绑响应无效");
             loadDevices();
         });
     });
@@ -620,6 +623,7 @@ CloudSettings::CloudSettings(QWidget *parent) : QWidget(parent) {
         QSettings s;
         enabled->setChecked(s.value("cloud/enabled", false).toBool());
         host->setText(s.value("cloud/host").toString());
+        port->setValue(s.value("cloud/port", 443).toInt());
         ca->setText(s.value("cloud/ca").toString());
         refreshTokenState();
     });

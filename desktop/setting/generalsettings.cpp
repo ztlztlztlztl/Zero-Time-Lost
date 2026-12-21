@@ -14,7 +14,7 @@ GeneralSettings::GeneralSettings(Section section,QWidget *parent):QWidget(parent
     auto number=[&](const QString &label,const QString &key,int fallback,int minimum,int maximum,const QString &suffix){
         auto control=new NoWheelSpinBox;control->setObjectName(key);control->setRange(minimum,maximum);control->setValue(settings.value(key,fallback).toInt());control->setSuffix(suffix);
         form->addRow(SettingControls::label(label),control);
-        connect(control,&QSpinBox::valueChanged,this,[this,key](int value){QSettings s;s.setValue(key,value);syncSettings(s);emit applied();});
+        connect(control,&QSpinBox::valueChanged,this,[this,key](int value){QSettings s;s.setValue(key,value);syncSettings(s);if(key=="quietStart"||key=="quietEnd")emit CloudConnection::instance()->syncRequested();emit applied();});
     };
     if(section==Home){
         auto key=new QLineEdit(settings.value("weatherKey").toString().trimmed());key->setObjectName("weatherKey");key->setEchoMode(QLineEdit::Password);
