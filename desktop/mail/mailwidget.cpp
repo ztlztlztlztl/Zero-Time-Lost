@@ -168,7 +168,7 @@ void MailWidget::showUnread(){if(pages->currentIndex()==1)backButton->click();m_
 void MailWidget::arrangeToolbar(){
     toolbar->removeWidget(backButton);toolbar->removeWidget(draftActions);toolbar->removeWidget(mailActions);
     toolbar->setColumnStretch(1,1);toolbar->addWidget(backButton,0,0,Qt::AlignLeft);
-    if(width()<850){toolbar->addWidget(mailActions,0,2,Qt::AlignRight);toolbar->addWidget(draftActions,1,0,1,3,Qt::AlignLeft);}
+    if(width()<850){toolbar->addWidget(mailActions,0,2,Qt::AlignRight);toolbar->addWidget(draftActions,1,0,1,3,Qt::AlignRight);}
     else{toolbar->addWidget(draftActions,0,1,Qt::AlignRight);toolbar->addWidget(mailActions,0,2,Qt::AlignRight);}
 }
 void MailWidget::resizeEvent(QResizeEvent *event){QWidget::resizeEvent(event);arrangeToolbar();}

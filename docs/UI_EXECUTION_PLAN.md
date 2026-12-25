@@ -350,7 +350,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 单击不改已读状态，双击打开对应邮件。② 点快捷操作只改变目标行且不进入正文。
 
-- [ ] Step 4.8: 邮件详情操作栏（Q12）
+- [x] Step 4.8: 邮件详情操作栏（Q12）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`detail() · 返回收件箱 / 转为事务 / 保存纸条`
   - **目标文件**　`desktop/mail/mailwidget.cpp`
   - **实现指南**　T1–T3、T5。返回贴左，转为事务和保存纸条贴右，收藏、静音、删除紧随发件人资料，窄窗换行。保留 arrangeToolbar 和当前邮件标识。
@@ -635,6 +635,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **实现指南**　T1–T3、T5。托盘和自启动用灰蓝开关行。目录、完整备份、恢复和统计独立成组。保留托盘、自启、目录、备份及恢复槽。
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 打开目录仍定位原位置。② 取消恢复不更改文件。
+
 
 
 
