@@ -120,7 +120,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① Mail 和 Calendar 标题距左 24，右侧按钮距右 24。② 缩到 980 宽后标题不被截断。
 
-- [ ] Step 1.4: 侧栏品牌（Q03）
+- [x] Step 1.4: 侧栏品牌（Q03）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`#appSidebar .brand-block / .brand-emblem / .brand-wave`
   - **目标文件**　`desktop/app/navigationrail.cpp`
   - **实现指南**　T3–T5。绘制 30px 渐变 Z、字标和版本。卡底放六色微点及波浪，收起仅留居中图标。沿用现有折叠状态和版本来源。

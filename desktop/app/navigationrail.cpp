@@ -6,6 +6,102 @@
 #include <cmath>
 
 namespace {
+class RailBrand : public QLabel {
+  public:
+    bool compact = false;
+    explicit RailBrand(QWidget *parent) : QLabel(parent) {
+        setAccessibleName("Z.T.L");
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+    }
+  protected:
+    void paintEvent(QPaintEvent *) override {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        const QRectF card = QRectF(rect()).adjusted(.5, .5, -.5, -.5);
+        QPainterPath clip;
+        clip.addRoundedRect(card, 10, 10);
+        p.setClipPath(clip);
+        QLinearGradient background(card.topLeft(), card.bottomRight());
+        background.setColorAt(0, QColor(98, 172, 230, 15));
+        background.setColorAt(.55, QColor(148, 136, 220, 13));
+        background.setColorAt(1, QColor(223, 169, 110, 10));
+        p.setBrush(background);
+        p.setPen(QColor(255, 255, 255, 13));
+        p.drawRoundedRect(card, 10, 10);
+
+        const QRectF emblem(compact ? (width() - 30) / 2.0 : 8, 8, 30, 30);
+        p.setPen(Qt::NoPen);
+        for (int spread = 6; spread > 0; --spread) {
+            p.setBrush(QColor(0, 0, 0, 5));
+            p.drawRoundedRect(emblem.translated(0, 4).adjusted(-spread, -spread, spread, spread),
+                              8 + spread, 8 + spread);
+        }
+        p.setBrush(QColor("#171b23"));
+        p.setPen(QColor(255, 255, 255, 26));
+        p.drawRoundedRect(emblem.adjusted(.5, .5, -.5, -.5), 8, 8);
+        p.setPen(QColor(255, 255, 255, 13));
+        p.drawLine(emblem.topLeft() + QPointF(8, 1.5), emblem.topRight() + QPointF(-8, 1.5));
+
+        p.save();
+        p.translate(emblem.topLeft() + QPointF(6, 6));
+        p.scale(.75, .75);
+        QLinearGradient logo(0, 0, 24, 24);
+        logo.setColorAt(0, QColor("#62ace6"));
+        logo.setColorAt(.35, QColor("#5db8a6"));
+        logo.setColorAt(.7, QColor("#dc87aa"));
+        logo.setColorAt(1, QColor("#dfa96e"));
+        QPainterPath z;
+        z.moveTo(5, 6.5); z.lineTo(18.5, 6.5); z.lineTo(5.5, 17.5); z.lineTo(19, 17.5);
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(QBrush(logo), 2.3, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.drawPath(z);
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor("#62ace6")); p.drawEllipse(QPointF(18.5, 6.5), 1.4, 1.4);
+        p.setBrush(QColor("#dfa96e")); p.drawEllipse(QPointF(5.5, 17.5), 1.4, 1.4);
+        p.restore();
+        if (compact) return;
+
+        // Reserve the existing toggle's full hit area at the right of the card.
+        const QRectF title(47, 8, width() - 83, 19);
+        auto nameFont = font();
+        nameFont.setPixelSize(15);
+        nameFont.setWeight(QFont::Bold);
+        nameFont.setLetterSpacing(QFont::AbsoluteSpacing, 1.6);
+        p.setFont(nameFont);
+        p.setPen(QColor("#edf0f5"));
+        p.drawText(title, Qt::AlignLeft | Qt::AlignVCenter, "Z.T.L");
+        auto versionFont = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+        versionFont.setPixelSize(10);
+        p.setFont(versionFont);
+        p.setPen(QColor("#636c7a"));
+        const QString version = QCoreApplication::applicationVersion();
+        p.drawText(QRectF(47, 28, title.width(), 13), Qt::AlignLeft | Qt::AlignVCenter,
+                   QFontMetrics(versionFont).elidedText(version, Qt::ElideRight, qFloor(title.width())));
+
+        const QColor spectrum[] = {QColor("#62ace6"), QColor("#dfa96e"), QColor("#dc87aa"),
+                                   QColor("#92c47b"), QColor("#5db8a6"), QColor("#9488dc")};
+        p.setPen(Qt::NoPen);
+        for (int i = 0; i < 6; ++i) {
+            auto color = spectrum[i];
+            color.setAlphaF(.78);
+            p.setBrush(color);
+            p.drawEllipse(QRectF(8 + i * 9, 48, 5, 5));
+        }
+        p.save();
+        p.translate(8, 60);
+        p.scale((width() - 16) / 168.0, 10.0 / 12.0);
+        QLinearGradient waveInk(0, 0, 168, 0);
+        waveInk.setColorAt(0, spectrum[0]); waveInk.setColorAt(.22, spectrum[4]);
+        waveInk.setColorAt(.44, spectrum[3]); waveInk.setColorAt(.66, spectrum[1]);
+        waveInk.setColorAt(.84, spectrum[2]); waveInk.setColorAt(1, spectrum[5]);
+        QPainterPath wave;
+        wave.moveTo(2, 8); wave.cubicTo(28, 2, 56, 2, 84, 6); wave.cubicTo(112, 10, 140, 10, 166, 4);
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(QBrush(waveInk), 1.8, Qt::SolidLine, Qt::RoundCap));
+        p.drawPath(wave);
+        p.restore();
+    }
+};
 void drawNavIcon(QPainter &p, int index, const QRectF &bounds) {
     p.save(); p.translate(bounds.topLeft());
     const qreal scale = bounds.width()/24.; p.scale(scale,scale);
@@ -86,8 +182,7 @@ class RailToggleButton : public QAbstractButton {
 }
 NavigationRail::NavigationRail(QWidget *parent):QWidget(parent) {
     setObjectName("navigationRail");setFixedWidth(168);setAttribute(Qt::WA_StyledBackground,false);
-    brand=new QLabel("Z.T.L",this);brand->setObjectName("navigationBrand");
-    brand->setStyleSheet("background:transparent;color:#E7E8EB;font:22px 'Bahnschrift';");
+    brand=new RailBrand(this);brand->setObjectName("navigationBrand");
     toggleButton=new RailToggleButton(this);
     connect(toggleButton,&QAbstractButton::clicked,this,[this]{setCompact(!compact);emit compactToggled(compact);});
     const QStringList names{"Home","Mail","Calendar","Note","Chat","设置"};
@@ -111,12 +206,10 @@ NavigationRail::NavigationRail(QWidget *parent):QWidget(parent) {
 }
 void NavigationRail::arrange() {
     if (compact) {
-        brand->setAlignment(Qt::AlignCenter);
-        brand->setGeometry(8, 18, 56, 24);
-        toggleButton->setGeometry(21, 50, 30, 30);
+        brand->setGeometry(8, 16, 56, 78);
+        toggleButton->setGeometry(21, 60, 30, 30);
     } else {
-        brand->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
-        brand->setGeometry(24, 26, 94, 32);
+        brand->setGeometry(10, 16, width() - 20, 76);
         toggleButton->setGeometry(126, 27, 30, 30);
     }
     for(int i=0;i<buttons.size();++i)buttons[i]->setGeometry(10,i==5?qMax(406,height()-114):108+i*58,width()-20,48);
@@ -140,7 +233,8 @@ void NavigationRail::setCompact(bool value) {
     toggle->compact=compact;
     toggle->setToolTip(compact?"展开侧边栏":"收起侧边栏");
     toggle->update();
-    brand->setText("Z.T.L");brand->setStyleSheet(QString("background:transparent;color:#E7E8EB;font:%1px 'Bahnschrift';").arg(compact?16:22));
+    static_cast<RailBrand*>(brand)->compact=compact;
+    brand->update();
     arrange();setCloudStatus();
 }
 void NavigationRail::setCloudStatus(const QString &message) {
@@ -183,12 +277,6 @@ void NavigationRail::paintEvent(QPaintEvent *) {
     const auto accent=UiPalette::pageAccent(current);
     p.setPen(Qt::NoPen);p.setBrush(UiPalette::tint(accent));p.drawRoundedRect(QRectF(10,selectionY,width()-20,48),7,7);
     p.setBrush(accent);p.drawRoundedRect(QRectF(10,selectionY+15,3,18),1.5,1.5);
-    QPainterPath ripple;ripple.moveTo(26,79);ripple.cubicTo(54,68,72,89,102,78);ripple.cubicTo(118,73,130,72,143,76);
-    if(!compact){
-        p.setBrush(Qt::NoBrush);QLinearGradient ink(26,0,143,0);
-        ink.setColorAt(0,UiPalette::Home);ink.setColorAt(.5,UiPalette::Settings);ink.setColorAt(1,UiPalette::Mail);
-        p.setPen(QPen(QBrush(ink),1.3));p.drawPath(ripple);
-    }
 }
 void NavigationRail::resizeEvent(QResizeEvent *event){QWidget::resizeEvent(event);arrange();}
 void NavigationRail::hideEvent(QHideEvent *event){settle();QWidget::hideEvent(event);}
