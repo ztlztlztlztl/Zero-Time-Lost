@@ -520,7 +520,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① Tab 可达控件。② 关闭再打开下拉选项值不变。
 
-- [ ] Step 7.4: 天气设置（Q33）
+- [x] Step 7.4: 天气设置（Q33）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`weatherSettings() / settingCards() · 收藏的城市`
   - **目标文件**　`desktop/setting/generalsettings.cpp`、`desktop/setting/settinghomepage.cpp`
   - **实现指南**　T1–T3、T5。Key 与动效置顶，输入框限宽。城市行用当前徽章、等宽编码和紧凑操作。保留原 Key 读写、城市选择和应用路径。

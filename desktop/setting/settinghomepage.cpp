@@ -6,7 +6,7 @@ SettingHomePage::SettingHomePage(QWidget *parent):QWidget(parent){
     auto row=new QWidget;auto form=SettingControls::form(row);current=new QLabel;form->addRow(SettingControls::label("当前城市"),current);layout->addWidget(row);
     layout->addWidget(SettingControls::label("收藏的城市"));
     cities=new SettingsListWidget;cities->setObjectName("savedCities");SettingControls::configureList(cities);layout->addWidget(cities);
-    auto actions=new QHBoxLayout;
+    auto actions=new QHBoxLayout;actions->setSpacing(6);
     for(const auto &name:{"上移","下移","设为当前","修改","删除","添加"}){
         auto button=new SettingButton(name);button->setObjectName("city"+QString(name));actions->addWidget(SettingControls::buttonSlot(button,true));
         connect(button,&QPushButton::clicked,this,[this,name]{
@@ -26,11 +26,18 @@ SettingHomePage::SettingHomePage(QWidget *parent):QWidget(parent){
             ConfigManager::getInstance()->setHomeweather(config);cities->setCurrentRow(selection);
         });
     }
-    layout->addLayout(actions);connect(ConfigManager::getInstance(),&ConfigManager::homeWeatherChanged,this,&SettingHomePage::resetUI);resetUI();
+    actions->addStretch();layout->addLayout(actions);connect(ConfigManager::getInstance(),&ConfigManager::homeWeatherChanged,this,&SettingHomePage::resetUI);resetUI();
 }
 void SettingHomePage::resetUI(){
     const auto config=ConfigManager::getInstance()->getHomeweather();const int selected=cities->currentRow();cities->clear();
-    for(int i=0;i<config.savedCities.size();++i){const auto city=config.savedCities[i];auto item=new QListWidgetItem(city.name+" ("+city.code+")"+(i==config.currentCityIndex?" · 当前":""),cities);item->setData(Qt::UserRole,city.code);}
+    for(int i=0;i<config.savedCities.size();++i){
+        const auto city=config.savedCities[i];auto item=new QListWidgetItem(cities);item->setData(Qt::UserRole,city.code);
+        auto row=new QWidget;row->setAttribute(Qt::WA_TransparentForMouseEvents);auto line=new QHBoxLayout(row);line->setContentsMargins(10,4,10,4);line->setSpacing(10);
+        auto name=new QLabel(city.name);line->addWidget(name);
+        auto code=new QLabel(city.code);QFont mono("Cascadia Code");mono.setStyleHint(QFont::Monospace);code->setFont(mono);code->setStyleSheet("color:#9ba3b0;");line->addWidget(code);line->addStretch();
+        if(i==config.currentCityIndex){auto badge=new QLabel("当前城市");badge->setStyleSheet("color:#62ace6;background:rgba(98,172,230,36);border:1px solid rgba(98,172,230,107);border-radius:9px;padding:2px 9px;font-size:11px;");line->addWidget(badge);}
+        item->setSizeHint(row->sizeHint());cities->setItemWidget(item,row);
+    }
     current->setText(config.currentCityIndex>=0&&config.currentCityIndex<config.savedCities.size()?config.savedCities[config.currentCityIndex].name:"未选择");
     cities->setCurrentRow(selected>=0&&selected<cities->count()?selected:-1);
 }
