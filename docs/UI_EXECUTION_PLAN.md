@@ -134,7 +134,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 一封未读和两个待办时展开显示 1、2，折叠显示两个点。② 清零后数字和点都消失，模块仍能切换。
 
-- [ ] Step 1.6: 页面基础样式（M01）
+- [x] Step 1.6: 页面基础样式（M01）
   - **HTML Demo 参考**　[report/miniprogram.html](../report/miniprogram.html)　`:root / .phone-frame #screen / .box / .segments`
   - **目标文件**　`miniprogram/app.wxss`
   - **实现指南**　T1–T3、T5。雾白背景、白卡和浅灰输入底，统一圆角。分段、按钮、空态与禁用态按共享变量设置。只改公共类，不改 app.js 和路由。
