@@ -16,6 +16,28 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
+namespace {
+
+QLabel *createEmptyState(QWidget *parent) {
+    auto *label = new QLabel(
+        "明天下午五点前交报告\n"
+        "周五两点到三点开组会\n"
+        "记一条纸条，标题是读书清单\n"
+        "收藏网址 https://example.org\n"
+        "静音来自 news@example.org 的邮件\n"
+        "联网查一下今天的科技新闻\\n"
+        "帮助",
+        parent);
+    label->setObjectName("chatEmptyState");
+    label->setTextFormat(Qt::PlainText);
+    label->setWordWrap(false);
+    label->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    label->setStyleSheet(QString("color: %1; background: transparent;").arg(UiPalette::Muted.name()));
+    return label;
+}
+
+} // namespace
+
 ChatWidget::ChatWidget(QWidget *parent) : QWidget(parent) {
     setObjectName("chatPage");
     setAttribute(Qt::WA_StyledBackground, true);
@@ -25,26 +47,39 @@ ChatWidget::ChatWidget(QWidget *parent) : QWidget(parent) {
     root->setSpacing(12);
 
     auto *header = new QHBoxLayout();
+    auto *provider = new QLabel("DeepSeek", this);
+    provider->setObjectName("chatProviderPill");
+    provider->setStyleSheet(QString("color: %1; background: %2; border: 1px solid %3; border-radius: 99px; padding: 4px 10px; font-size: 12px;")
+                                .arg(UiPalette::Chat.name(), UiPalette::tint(UiPalette::Chat).name(), UiPalette::tint(UiPalette::Chat, .45).name()));
     m_briefBtn = new QPushButton("每日简报", this);
     m_briefBtn->setObjectName("chatDailyBrief");
     m_clearBtn = new QPushButton("清空对话", this);
     m_clearBtn->setObjectName("chatClear");
     header->setSpacing(10);
+    header->addWidget(provider);
+    header->addStretch();
     header->addWidget(m_briefBtn);
     header->addWidget(m_clearBtn);
     addPageHeader(root, "Chat", header);
 
+    auto *readingRow = new QHBoxLayout();
+    readingRow->setSpacing(0);
+    readingRow->addStretch();
     m_scroll = new QScrollArea(this);
     m_scroll->setObjectName("chatScroll");
     m_scroll->setWidgetResizable(true);
+    m_scroll->setMaximumWidth(760);
     m_scroll->setFrameShape(QFrame::NoFrame);
     m_listHost = new QWidget(m_scroll);
     m_listLayout = new QVBoxLayout(m_listHost);
     m_listLayout->setContentsMargins(4, 4, 4, 4);
     m_listLayout->setSpacing(8);
+    m_listLayout->addWidget(createEmptyState(m_listHost));
     m_listLayout->addStretch();
     m_scroll->setWidget(m_listHost);
-    root->addWidget(m_scroll, 1);
+    readingRow->addWidget(m_scroll, 1);
+    readingRow->addStretch();
+    root->addLayout(readingRow, 1);
 
     m_cardHost = new QFrame(this);
     m_cardHost->setObjectName("pendingActionCard");
@@ -89,17 +124,21 @@ void ChatWidget::setBusy(bool busy) {
 }
 
 void ChatWidget::appendBubble(const QString &role, const QString &text) {
+    if (auto *emptyState = m_listHost->findChild<QLabel *>("chatEmptyState")) {
+        m_listLayout->removeWidget(emptyState);
+        delete emptyState;
+    }
     auto *row = new QHBoxLayout();
     auto *label = new QLabel(text, m_listHost);
     label->setWordWrap(true);
     label->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    label->setMaximumWidth(560);
+    label->setMaximumWidth(720);
     if (role == "user") {
-        label->setStyleSheet(QString("background: %1; color: %2; border: 1px solid %3; border-radius: 10px; padding: 8px 12px;").arg(UiPalette::tint(UiPalette::Chat).name(), UiPalette::Text.name(), UiPalette::tint(UiPalette::Chat,.45).name()));
+        label->setStyleSheet(QString("background: %1; color: %2; border: 1px solid %3; border-radius: 12px; padding: 12px 15px;").arg(UiPalette::tint(UiPalette::Chat).name(), UiPalette::Text.name(), UiPalette::tint(UiPalette::Chat,.45).name()));
         row->addStretch();
         row->addWidget(label);
     } else {
-        label->setStyleSheet(QString("background: %1; color: %2; border-radius: 10px; padding: 8px 12px;").arg(UiPalette::Surface.name(), UiPalette::Text.name()));
+        label->setStyleSheet(QString("background: %1; color: %2; border-radius: 12px; padding: 12px 15px;").arg(UiPalette::Surface.name(), UiPalette::Text.name()));
         row->addWidget(label);
         row->addStretch();
     }
@@ -155,7 +194,9 @@ void ChatWidget::refreshHistory() {
             }
             while (guard->m_listLayout->count() > 1) {
                 auto *item = guard->m_listLayout->takeAt(0);
-                if (item->layout()) {
+                if (item->widget()) {
+                    delete item->widget();
+                } else if (item->layout()) {
                     while (auto *child = item->layout()->takeAt(0)) {
                         delete child->widget();
                         delete child;
@@ -163,10 +204,13 @@ void ChatWidget::refreshHistory() {
                 }
                 delete item;
             }
-            for (const auto &v : obj.value("messages").toArray()) {
+            const auto messages = obj.value("messages").toArray();
+            for (const auto &v : messages) {
                 const auto msg = v.toObject();
                 guard->appendBubble(msg.value("role").toString(), msg.value("content").toString());
             }
+            if (messages.isEmpty())
+                guard->m_listLayout->insertWidget(0, createEmptyState(guard->m_listHost));
         });
 }
 

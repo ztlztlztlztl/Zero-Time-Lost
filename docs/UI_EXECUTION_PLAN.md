@@ -473,6 +473,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **实现指南**　T3–T5。阅读列最大 760，用户右侧青碧柔底，助手左排，顶部保留简报与清空。空态按功能各放一句可照写的示例，纯文字，不自动发送。显示 DeepSeek 名称，不显示实时在线状态。保留 appendBubble、refreshHistory、clearHistory，DeepSeek 用青色胶囊，圆点不代表在线。 前置 D。
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 空对话可读全部示例，点击文字不发消息。② 发送“帮助”收到示例且不出现确认卡。③ 青色胶囊显示 DeepSeek，清空后仍保留。
+  - **依赖缺口**　现有 /v1/agent/chat 将“帮助”交由 DeepSeek 模型，未保证固定示例回复或无待确认操作。界面独立实现与 Q 构建已通过，本项保留未勾选；补齐真实帮助意图后再验收该行为。
 
 - [ ] Step 6.9: 每日简报卡（Q28a）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`brief() / briefData() · autoBrief()`
