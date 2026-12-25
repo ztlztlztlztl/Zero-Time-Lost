@@ -1,9 +1,106 @@
-.pair-wrap { padding-top: 40px; }
-.pair-brand {
-  font-size: 36px;
-  font-weight: 700;
-  color: var(--primary);
-  letter-spacing: 2px;
-  margin-bottom: 8px;
+.pair-wrap {
+  --pair-cloud: #7669c7;
+  box-sizing: border-box;
+  min-height: 100vh;
+  padding: 80rpx 26rpx 30rpx;
+  background: #f4f6fa;
+  color: #181d26;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif;
+  font-size: 26rpx;
+  line-height: 1.6;
 }
-.pair-wrap .btn-primary { width: 100%; }
+
+.pair-header {
+  margin-bottom: 28rpx;
+  text-align: center;
+}
+
+.pair-brand {
+  color: var(--pair-cloud);
+  font-size: 42rpx;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.pair-subtitle {
+  color: #5b6473;
+  font-size: 24rpx;
+}
+
+.pair-wrap .pair-form {
+  display: flex;
+  flex-direction: column;
+  gap: 24rpx;
+  min-width: 0;
+  padding: 24rpx;
+  border: 1px solid #e4e8f0;
+  border-radius: 26rpx;
+  background: #ffffff;
+  box-shadow: none;
+}
+
+.pair-field {
+  min-width: 0;
+}
+
+.pair-form .field-label {
+  display: block;
+  margin: 0 0 12rpx;
+  color: #181d26;
+  font-size: 26rpx;
+  font-weight: 400;
+}
+
+.pair-form .input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 68rpx;
+  margin: 0;
+  padding: 14rpx 22rpx;
+  border: 1px solid #d3d9e4;
+  border-radius: 12rpx;
+  background: #edf0f5;
+  color: #181d26;
+  font-size: 26rpx;
+  line-height: 1.45;
+}
+
+.pair-hint {
+  color: #5b6473;
+  font-size: 24rpx;
+}
+
+.pair-code-hint {
+  margin-bottom: 16rpx;
+}
+
+.pair-count {
+  margin-top: 8rpx;
+}
+
+.pair-wrap .pair-submit {
+  width: 100%;
+  margin: 8rpx 0 0;
+  padding: 12rpx 18rpx;
+  border: 1px solid transparent;
+  border-radius: 18rpx;
+  background: var(--pair-cloud);
+  color: #ffffff;
+  font-size: 24rpx;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.pair-submit::after {
+  border: 0;
+}
+
+.pair-wrap .pair-submit-pressed {
+  background: #6558b4;
+}
+
+.pair-wrap .pair-submit[disabled] {
+  background: var(--pair-cloud);
+  color: #ffffff;
+  opacity: 0.45;
+}

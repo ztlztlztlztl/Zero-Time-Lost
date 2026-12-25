@@ -177,7 +177,9 @@ if ($LASTEXITCODE) { throw 'Q failed' }
 
 ## Phase 3　微信小程序页面（17 项）
 
-- [ ] Step 3.1: 配对页（M03）
+本阶段勾选表示实现与自动化检查完成；按本轮执行要求，人工视觉验收在阶段结束后统一进行，以下人工标准仍待确认。
+
+- [x] Step 3.1: 配对页（M03）
   - **HTML Demo 参考**　[report/miniprogram.html](../report/miniprogram.html)　`pairPage() · #url / #code / #device`
   - **目标文件**　`miniprogram/pages/pair/index.wxml`、`miniprogram/pages/pair/index.wxss`
   - **实现指南**　T1–T3、T5。按云服务紫色排品牌和白色表单卡。地址、六位码、设备名分行，保留计数与忙碌提示。保留 onUrlInput、onCodeInput、onNameInput、onPair。
