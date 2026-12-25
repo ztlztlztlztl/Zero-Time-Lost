@@ -249,7 +249,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　M · 六页静态检查，退出码为 0。
   - **人工验收标准**　① 切换 HTML 与纯文本不露源码、不重发正文请求。② 只读归档隐藏写操作，返回保留分类。
 
-- [ ] Step 3.11: Note 分段栏（M14）
+- [x] Step 3.11: Note 分段栏（M14）
   - **HTML Demo 参考**　[report/miniprogram.html](../report/miniprogram.html)　`notesPage() · .segments / switchNote()`
   - **目标文件**　`miniprogram/pages/note/index.wxml`、`miniprogram/pages/note/index.wxss`
   - **实现指南**　T1–T3、T5。分段只留纸条、书签、秘密，不增加筛选或标签栏。纸条与书签标只读，秘密显示解锁或上锁，不展示新增、编辑和删除入口。保留 switchTab、openUnlock、lockNow，仅收起写入口。 前置 C。

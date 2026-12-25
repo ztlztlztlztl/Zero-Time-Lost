@@ -1,18 +1,16 @@
 <view class="page">
   <view class="row" style="margin-bottom:20rpx;">
-    <view class="tabs" style="margin-bottom:0;">
+    <view class="tabs note-segments" style="margin-bottom:0;">
       <view class="tab {{tab === 'paper' ? 'tab-active' : ''}}" data-t="paper" bindtap="switchTab">纸条</view>
       <view class="tab {{tab === 'bookmark' ? 'tab-active' : ''}}" data-t="bookmark" bindtap="switchTab">书签</view>
       <view class="tab {{tab === 'secret' ? 'tab-active' : ''}}" data-t="secret" bindtap="switchTab">秘密</view>
     </view>
-    <button wx:if="{{tab !== 'secret' || vaultUnlocked}}" class="btn btn-sm" style="border-color:var(--accent);color:var(--accent);" bindtap="openCreate">＋ 新增</button>
   </view>
 
   <view wx:if="{{tab === 'paper'}}">
     <view class="card" wx:for="{{papers}}" wx:key="id">
       <view class="row" style="margin-bottom:8rpx;">
         <text style="font-weight:600;">{{item.title}}</text>
-        <button class="btn btn-sm btn-danger" data-id="{{item.id}}" bindtap="deleteNote">删</button>
       </view>
       <view class="muted" style="white-space:pre-wrap;">{{item.body}}</view>
     </view>
@@ -26,7 +24,6 @@
           <view style="font-weight:600;">{{item.title}}</view>
           <view class="faint" style="margin-top:4rpx;">{{item.target}}（点击复制）</view>
         </view>
-        <button class="btn btn-sm btn-danger" data-id="{{item.id}}" catchtap="deleteNote">删</button>
       </view>
     </view>
     <view wx:if="{{bookmarks.length === 0}}" class="empty">暂无网站书签</view>
@@ -61,7 +58,6 @@
           <text style="font-weight:600;">{{item.title}}</text>
           <view class="row">
             <button class="btn btn-sm" data-text="{{item.body}}" bindtap="copySecret">复制</button>
-            <button class="btn btn-sm btn-danger" data-id="{{item.id}}" data-rev="{{item.rev}}" bindtap="deleteSecret">删</button>
           </view>
         </view>
         <view class="muted" style="white-space:pre-wrap;">{{item.body}}</view>
