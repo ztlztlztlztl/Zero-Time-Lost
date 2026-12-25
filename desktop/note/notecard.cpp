@@ -3,6 +3,7 @@
 #include "notestyle.h"
 #include "settingcontrols.h"
 #include <QDateTime>
+#include <QTextBoundaryFinder>
 
 namespace {
 // Plain text summaries wrap to a fixed number of lines and elide the last one.
@@ -191,6 +192,12 @@ NoteCard::NoteCard(const QJsonObject &e,NoteDepartment *department,QWidget *pare
         content->addLayout(top);
         connect(locate,&QPushButton::clicked,this,[this]{emit locateRequested(this);});
         connect(edit,&QPushButton::clicked,this,[this]{emit selected(this,false);emit expansionRequested(this);});
+    }else if(kind==0){
+        auto top=new QHBoxLayout;
+        top->setSpacing(8);
+        top->addWidget(heading,1);
+        top->addWidget(new LockMark,0,Qt::AlignTop);
+        content->addLayout(top);
     }else content->addWidget(heading);
     preview=new SummaryLabel(paper?2:1,bookmark?12:14,UiPalette::color("#929a9f"),bookmark?SummaryLabel::Monospace:SummaryLabel::Summary);
     preview->setObjectName("noteCardPreview");
@@ -210,13 +217,13 @@ NoteCard::NoteCard(const QJsonObject &e,NoteDepartment *department,QWidget *pare
         footer->addWidget(updated);
         content->addLayout(footer);
     }else content->addWidget(meta);
-    if(kind==0)content->addWidget(new LockMark,0,Qt::AlignRight);
     layout->addWidget(small);updateRecord(e);
+    if(kind==0)connect(dept,&NoteDepartment::locked,this,[this]{updateRecord(record);});
 }
 void NoteCard::updateRecord(const QJsonObject &e){
     if(auto locate=findChild<QPushButton*>("noteBookmarkLocate"))locate->setVisible(e["targetType"]=="file");
     record=e;heading->setText(e["title"].toString());heading->setToolTip(e["title"].toString());setAccessibleName(e["title"].toString());
-    const int kind=e["kind"].toInt();type->setVisible(kind==1);preview->setVisible(kind!=0);meta->setVisible(kind!=0&&!e["tags"].toString().isEmpty());
+    const int kind=e["kind"].toInt();type->setVisible(kind==1);meta->setVisible(kind!=0&&!e["tags"].toString().isEmpty());
     meta->setText(e["tags"].toString().replace(",","   "));meta->setToolTip(e["tags"].toString());
     if(kind==2){
         preview->setText(e["body"].toString());
@@ -234,7 +241,26 @@ void NoteCard::updateRecord(const QJsonObject &e){
         type->setText(targetType=="website"?"网站":targetType=="folder"?"文件夹":"文件");
         preview->setText(target);
         preview->setToolTip(target);small->setToolTip(target+"\n（双击打开）");
-    }else{preview->clear();meta->clear();}
+    }else{
+        record.remove("body");
+        meta->clear();
+        const bool unlocked=dept->unlocked()&&!e["legacy"].toBool();
+        if(auto mark=small->findChild<QWidget*>("noteLockMark"))mark->setVisible(!unlocked);
+        if(!unlocked){preview->setText(QString(10,QChar(0x2022)));return;}
+
+        const auto body=dept->entry(id())["body"].toString();
+        QTextBoundaryFinder characters(QTextBoundaryFinder::Grapheme,body);
+        qsizetype end=0;
+        for(int count=0;count<6&&end<body.size();++count){
+            const auto next=characters.toNextBoundary();
+            if(next<0)break;
+            end=next;
+        }
+        auto prefix=body.left(end);
+        prefix.replace('\n',' ').replace('\r',' ').replace(QChar::LineSeparator,' ').replace(QChar::ParagraphSeparator,' ');
+        if(end<body.size())prefix+=QChar(0x2026);
+        preview->setText(prefix);
+    }
 }
 void NoteCard::select(bool selected){
     if(property("selected").toBool()==selected)return;

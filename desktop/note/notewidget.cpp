@@ -50,7 +50,7 @@ void addDialogHeader(QVBoxLayout *layout,QDialog *dialog){
 }
 
 void updateSecretLockControls(QWidget *page,NoteDepartment *dept){
-    const bool unlocked=dept->hasSecretSession()||dept->unlocked();
+    const bool unlocked=dept->unlocked();
     page->findChild<QLabel*>("noteSecretLockStatus")->setText(unlocked?"已解锁":"已锁定");
     page->findChild<QPushButton*>("noteSecretLock")->setEnabled(unlocked);
 }
@@ -82,6 +82,7 @@ NoteWidget::NoteWidget(NoteDepartment *department,QWidget *parent):QWidget(paren
     connect(dept,&NoteDepartment::locked,this,[this]{updateSecretLockControls(this,dept);});
     connect(tabs,&QTabBar::currentChanged,this,[this,secretControls](int index){
         if(!prepareLeave()){QSignalBlocker blocker(tabs);tabs->setCurrentIndex(activeTab);return;}
+        if(activeTab==2&&index!=2)dept->lock();
         activeTab=index;filter={};appliedFilter={};add->setText("新增"+tabs->tabText(index));
         updateSecretLockControls(this,dept);secretControls->setVisible(index==2);
         refresh();
@@ -184,6 +185,7 @@ void NoteWidget::relayout(){
     int rowHeight=cell;
     if(activeTab==0)rowHeight=qMax(NoteStyle::paperCardMinHeight,cell);
     if(activeTab==1)rowHeight=qMax(72,cell);
+    if(activeTab==2)rowHeight=qMax(92,cell);
     QSet<quint64> occupied;auto key=[](int r,int c){return (quint64(r)<<32)|quint32(c);};
     int cursor=0,bottom=0,count=0;
     for(auto card:ordered){
@@ -201,7 +203,7 @@ void NoteWidget::relayout(){
         bottom=qMax(bottom,card->geometry().bottom()+1);++cursor;
     }
     const bool filtered=filter.active();
-    empty->setText(filtered?"没有匹配的条目，试试其他关键词或标签。":activeTab==0?"记下第一个值得留住的片段。":activeTab==1?"把常用网站、文件和文件夹收在这里。":dept->creationReady()?"秘密正文逐条解密，本次会话内切换无需重复验证。":"还没有秘密，请先到设置 → Note 初始化秘密加密。");
+    empty->setText(filtered?"没有匹配的条目，试试其他关键词或标签。":activeTab==0?"记下第一个值得留住的片段。":activeTab==1?"把常用网站、文件和文件夹收在这里。":dept->creationReady()?"添加第一条秘密。":"还没有秘密，请先到设置 → Note 初始化秘密加密。");
     emptyAction->setText(filtered?"清除筛选":activeTab==0?"新增纸条":activeTab==1?"新增书签":"新增秘密");
     emptyAction->setVisible(filtered||activeTab!=2||dept->creationReady());
     emptyGroup->setVisible(count==0);emptyGroup->setGeometry(0,24,width,qMax(150,emptyGroup->sizeHint().height()));canvas->setMinimumHeight(qMax(bottom+16,220));
@@ -278,31 +280,39 @@ void NoteWidget::edit(QJsonObject e){
     }else DraftStore::clear(draftKey);
 }
 void NoteWidget::secretEditor(QJsonObject e){
-    if(!ensureUnlocked(true))return;
-    updateSecretLockControls(this,dept);
+    const bool alreadyUnlocked=dept->unlocked();
+    if(!ensureUnlocked())return;
+    if(activeTab!=2||!isVisible()||QApplication::applicationState()!=Qt::ApplicationActive){dept->lock();return;}
+    if(!dept->unlocked())return;
     if(e.value("legacy").toBool()){dept->lock();refresh();return;}
-    if(!dept->openSecret(e.value("id").toString())){QMessageBox::warning(this,"无法查看秘密",dept->error());return;}
-    e=dept->entry(e.value("id").toString());if(e.isEmpty()){dept->lock();return;}
+    updateSecretLockControls(this,dept);
+    if(!alreadyUnlocked)refresh();
+    const auto id=e.value("id").toString();
+    e=dept->entry(id);
+    if(e.isEmpty()){dept->lock();QMessageBox::warning(this,"无法查看秘密","该秘密已不存在或无法读取。");return;}
     DraftDialog dialog(this);dialog.setObjectName("noteSecretEditor");dialog.setWindowTitle("秘密");dialog.setStyleSheet(UiPalette::style(NoteStyle::sheet));
     auto layout=new QVBoxLayout(&dialog);layout->setContentsMargins(22,18,22,20);layout->setSpacing(18);addDialogHeader(layout,&dialog);NoteFields fields(e);addDialogFields(layout,&fields);
-    const auto recovered=dept->recoveryDraft(e["id"].toString());
-    bool hasRecovery=!recovered.isEmpty();
-    if(hasRecovery){
+    e={};
+    bool hasRecovery=false;
+    if(const auto recovered=dept->recoveryDraft(id);!recovered.isEmpty()){
+        hasRecovery=true;
         QSignalBlocker a(fields.title),b(fields.body);
         fields.title->setText(recovered["title"].toString());fields.body->setPlainText(recovered["body"].toString());
         fields.findChild<QLabel*>("noteSaveStatus")->setText("已恢复未保存的输入");
     }else if(!dept->error().isEmpty())fields.setError(dept->error());
     auto buttons=new QHBoxLayout;auto copy=new NoteStyle::Button("复制秘密",true),remove=new NoteStyle::Button("删除",true),close=new NoteStyle::Button("关闭",true);remove->setProperty("danger",true);
-    buttons->addWidget(copy);buttons->addStretch();buttons->addWidget(remove);buttons->addWidget(close);layout->addLayout(buttons);
+    auto lock=new NoteStyle::Button("立即上锁",true);lock->setObjectName("noteSecretEditorLock");
+    buttons->addWidget(remove);buttons->addWidget(copy);buttons->addStretch();buttons->addWidget(lock);buttons->addWidget(close);layout->addLayout(buttons);
     bool forcedClose=false;
-    auto commit=[&]{if(!fields.dirty()&&!hasRecovery){fields.committed(dept->entry(e.value("id").toString()));return true;}if(!dept->save(fields.values())){fields.setError(dept->error());return false;}hasRecovery=false;fields.committed(dept->entry(e.value("id").toString()));return true;};
+    auto commit=[&]{if(!fields.dirty()&&!hasRecovery){fields.committed(dept->entry(id));return true;}if(!dept->save(fields.values())){fields.setError(dept->error());return false;}hasRecovery=false;fields.committed(dept->entry(id));return true;};
     dialog.canClose=[&](int){if(forcedClose||commit())return true;if(dialog.property("outsideDismiss").toBool()){const bool durable=dept->preserveDraft(fields.values());emit saveFailed(durable?"已封存秘密恢复草稿":dept->error());return true;}return false;};
-    connect(&fields,&NoteFields::saveRequested,&dialog,[&]{commit();});
+    connect(&fields,&NoteFields::saveRequested,&dialog,[&]{if(!forcedClose)commit();});
     connect(close,&QPushButton::clicked,&dialog,&QDialog::reject);
+    connect(lock,&QPushButton::clicked,&dialog,[this]{dept->lock();});
     connect(copy,&QPushButton::clicked,&dialog,[&]{dept->copySecret(fields.body->toPlainText());});
     connect(remove,&QPushButton::clicked,&dialog,[&]{
         if(QMessageBox::question(&dialog,"永久删除","删除这个秘密？此操作无法撤销。")!=QMessageBox::Yes)return;
-        if(dept->remove(e.value("id").toString())){forcedClose=true;dialog.accept();}else fields.setError(dept->error());
+        if(dept->remove(id)){forcedClose=true;dialog.accept();}else fields.setError(dept->error());
     });
     connect(dept,&NoteDepartment::aboutToLock,&dialog,[&]{
         if(!commit()){
@@ -311,14 +321,14 @@ void NoteWidget::secretEditor(QJsonObject e){
         }
         forcedClose=true;
     });
-    connect(dept,&NoteDepartment::locked,&dialog,&QDialog::reject);
-    NoteStyle::placeDialog(dialog,this,QSize(560,520),false);PopupPolicy::exec(dialog);disconnect(dept,nullptr,&dialog,nullptr);disconnect(&fields,nullptr,&dialog,nullptr);fields.body->clear();fields.title->clear();e={};dept->closeSecret();
+    connect(dept,&NoteDepartment::locked,&dialog,[&]{forcedClose=true;fields.committed({});dialog.reject();});
+    NoteStyle::placeDialog(dialog,this,QSize(560,520),false);PopupPolicy::exec(dialog);disconnect(dept,nullptr,&dialog,nullptr);disconnect(&fields,nullptr,&dialog,nullptr);fields.committed({});
     updateSecretLockControls(this,dept);
 }
 void NoteWidget::manage(const QString &action){
     const auto name=action=="密码设置"?(dept->exists()?QString("修改密码"):QString("初始化")):action;
     if(name=="初始化"){
-        dept->lock();if(!ensureUnlocked())return;dept->lock();QMessageBox::information(this,"秘密加密已就绪","此后新增秘密无需密码；验证后逐条查看，离页或进入后台后重新验证。");return;
+        dept->lock();if(!ensureUnlocked())return;dept->lock();QMessageBox::information(this,"秘密加密已就绪","此后新增秘密无需密码；验证一次即可查看，离页或进入后台后重新验证。");return;
     }
     if(name=="备份"){
         auto path=QFileDialog::getSaveFileName(this,"导出秘密备份",Paths::data("backups/secrets.ztlvault"),"ZTL 密库 (*.ztlvault)");

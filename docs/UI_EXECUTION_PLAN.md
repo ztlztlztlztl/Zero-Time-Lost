@@ -439,7 +439,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 长路径不遮编辑入口。② 点编辑不打开目标，双击目标沿用打开方式。
 
-- [ ] Step 6.4: 秘密卡（Q24）
+- [x] Step 6.4: 秘密卡（Q24）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`notesPage() · nt===2 / locked · lock()`
   - **目标文件**　`desktop/note/notecard.cpp`、`desktop/note/notewidget.cpp`
   - **实现指南**　T3–T5。锁定时标题加锁徽与固定掩码，一次验证成功后显示各条正文前几个字符，不生成摘要。双击开详情卡，提供立即上锁。切离秘密页、应用切后台或闲置到期即锁，收起详情并清除预览。仅消费真实会话状态，保留 ensureUnlocked 与后台锁定。 前置 C。
