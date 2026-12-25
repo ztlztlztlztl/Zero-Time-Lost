@@ -45,7 +45,8 @@ MailBodyReader::MailBodyReader(QWidget *parent):QWidget(parent){
     auto metadata=new QHBoxLayout;metadata->setSpacing(20);metadata->addWidget(recipient,1);metadata->addWidget(date);layout->addLayout(metadata);
     auto divider=new QFrame;divider->setObjectName("mailReaderDivider");divider->setFixedHeight(1);layout->addWidget(divider);
     auto display=new QHBoxLayout;auto caption=new QLabel("正文显示");caption->setProperty("role","muted");display->addWidget(caption);
-    mode=new QComboBox;mode->setObjectName("mailDisplayMode");mode->addItems({"自动","浅色","深色","纯文本"});mode->setAccessibleName("正文显示方式");mode->setMinimumWidth(110);display->addWidget(mode);display->addStretch();layout->addLayout(display);
+    mode=new QComboBox;mode->setObjectName("mailDisplayMode");mode->addItems({"自动","HTML","纯文本"});mode->setAccessibleName("正文格式");mode->setMinimumWidth(110);display->addWidget(mode);
+    paperTheme=new MailStyle::Button("浅色纸张",true);paperTheme->setObjectName("mailPaperTheme");paperTheme->setAccessibleName("切换阅读器纸张颜色");display->addWidget(paperTheme);display->addStretch();layout->addLayout(display);
     bodyStack=new QStackedWidget;bodyStack->setObjectName("mailBodyStack");layout->addWidget(bodyStack,1);
     browser=new RestrictedBrowser;browser->setObjectName("mailContent");browser->setReadOnly(true);browser->setFrameShape(QFrame::NoFrame);browser->setOpenExternalLinks(false);browser->setOpenLinks(false);
     browser->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);browser->document()->setUndoRedoEnabled(false);
@@ -56,6 +57,7 @@ MailBodyReader::MailBodyReader(QWidget *parent):QWidget(parent){
     retry=new MailStyle::Button("重试",true);retry->setObjectName("mailBodyRetry");stateLayout->addWidget(retry,0,Qt::AlignHCenter);stateLayout->addStretch();bodyStack->addWidget(state);
     connect(retry,&QPushButton::clicked,this,&MailBodyReader::retryRequested);
     connect(mode,&QComboBox::currentIndexChanged,this,&MailBodyReader::render);
+    connect(paperTheme,&QPushButton::clicked,this,[this]{lightPaper=!lightPaper;paperTheme->setText(lightPaper?"浅色纸张":"深色纸张");render();});
     connect(browser,&QTextBrowser::anchorClicked,this,[](const QUrl &url){if(url.scheme()=="https"||url.scheme()=="http")QDesktopServices::openUrl(url);});
 }
 
@@ -73,8 +75,7 @@ void MailBodyReader::showError(const QString &message){
 }
 void MailBodyReader::render(){
     if(source.isEmpty()){showLoading();return;}
-    static const QRegularExpression styled("<(?:table|img|style)\\b|\\b(?:style|bgcolor|color|background)\\s*=",QRegularExpression::CaseInsensitiveOption);
-    const int selected=mode->currentIndex();const bool light=selected==1||(selected==0&&source.contains(styled));
+    const int selected=mode->currentIndex();const bool light=lightPaper;
     const QString base=light?"#f3f3f0":"#14171d",foreground=light?"#20242a":"#d0d0d0",link=light?"#754218":UiPalette::Mail.name();
     browser->setProperty("readingTheme",light?"light":"dark");
     const auto readingStyle=QString("QTextBrowser#mailContent {background:%1;color:%2;border:1px solid %3;border-radius:5px;padding:6px;selection-background-color:%4;selection-color:%2;font-size:16px;}").arg(base,foreground,light?"#d8d8d2":"#343841",light?"#dccbb5":"#46372a");
@@ -83,7 +84,7 @@ void MailBodyReader::render(){
     const auto documentStyle=QString("body {color:%1;} p {margin-top:0px;margin-bottom:12px;} a {color:%2;} pre {white-space:pre-wrap;font-family:'DengXian';}").arg(foreground,link);
     browser->document()->setDefaultStyleSheet(light?documentStyle:UiPalette::style(documentStyle));
     browser->setHtml(source);text=browser->toPlainText();
-    if(selected==3)browser->setPlainText(text);
+    if(selected==2)browser->setPlainText(text);
     else if(!light)normalizeDark(browser->document());
     mode->setEnabled(true);bodyStack->setCurrentIndex(0);
 }

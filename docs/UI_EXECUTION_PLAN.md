@@ -357,7 +357,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 点返回保留分类。② 归档不露写按钮，正常邮件收藏后星标同步。
 
-- [ ] Step 4.9: 正文阅读器（Q13）
+- [x] Step 4.9: 正文阅读器（Q13）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`detail() · .reader / .paper`
   - **目标文件**　`desktop/mail/mailbodyreader.cpp`、`desktop/mail/mailbodyreader.h`
   - **实现指南**　T1–T3、T5。发件人和账号位于通栏，格式分自动、HTML、纯文本，旁边独立切换浅纸和深色。自动沿用现有判定，HTML 显式渲染，纯文本从同一正文提取。换纸色不改格式，保留资源限制与重试。保留正文资源限制、编码、重试及缓存，不因换肤重新请求。 前置 B。
@@ -635,6 +635,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **实现指南**　T1–T3、T5。托盘和自启动用灰蓝开关行。目录、完整备份、恢复和统计独立成组。保留托盘、自启、目录、备份及恢复槽。
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 打开目录仍定位原位置。② 取消恢复不更改文件。
+
 
 
 

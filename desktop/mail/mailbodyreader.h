@@ -19,7 +19,9 @@ private:
     QLabel *subject,*sender,*recipient,*date,*stateText;
     QTextBrowser *browser;
     QComboBox *mode;
+    QPushButton *paperTheme;
     QStackedWidget *bodyStack;
     QPushButton *retry;
     QString source,text,identity;
+    bool lightPaper=true;
 };
