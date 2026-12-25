@@ -13,9 +13,9 @@ HomeWidget::HomeWidget(HomeDepartment *department,QWidget *parent):QWidget(paren
     auto layout=new QVBoxLayout(overlay);layout->setContentsMargins(40,24,40,28);layout->setSpacing(0);
     layout->addStretch(1);info=new HomeInfoWidget;layout->addWidget(info);layout->addStretch(6);
     auto footer=new QHBoxLayout;footer->setSpacing(36);
-    auto weatherGroup=new QWidget;weatherGroup->setObjectName("homeWeatherGroup");auto weatherLayout=new QVBoxLayout(weatherGroup);weatherLayout->setContentsMargins(0,0,0,0);weatherLayout->setSpacing(5);
-    location=new QLabel("天气");location->setObjectName("homeLocation");location->setStyleSheet(UiPalette::style("font-size:12px;"));location->setTextFormat(Qt::PlainText);weatherLayout->addWidget(location);
-    auto conditions=new QHBoxLayout;conditions->setContentsMargins(0,0,0,0);conditions->setSpacing(10);
+    auto weatherGroup=new QWidget;weatherGroup->setObjectName("homeWeatherGroup");weatherGroup->setStyleSheet(UiPalette::style("QWidget#homeWeatherGroup { background:rgba(21,25,31,.64); border:1px solid rgba(255,255,255,.08); border-radius:99px; } QLabel { background:transparent; }"));auto weatherLayout=new QVBoxLayout(weatherGroup);weatherLayout->setContentsMargins(14,7,14,7);weatherLayout->setSpacing(3);
+    location=new QLabel("天气");location->setObjectName("homeLocation");location->setStyleSheet(UiPalette::style("font-size:12px;font-weight:600;color:#b9d8f2;"));location->setTextFormat(Qt::PlainText);weatherLayout->addWidget(location);
+    auto conditions=new QHBoxLayout;conditions->setContentsMargins(0,0,0,0);conditions->setSpacing(8);
     temperature=new QLabel;temperature->setObjectName("homeTemperature");temperature->setStyleSheet(UiPalette::style("color:#b3bac3;font:22px 'Segoe UI';"));
     weather=new QLabel("正在获取天气");weather->setObjectName("homeWeather");weather->setTextFormat(Qt::PlainText);weather->setStyleSheet(UiPalette::style("font-size:13px;"));weather->setWordWrap(true);
     conditions->addWidget(temperature);conditions->addWidget(weather,1);weatherLayout->addLayout(conditions);

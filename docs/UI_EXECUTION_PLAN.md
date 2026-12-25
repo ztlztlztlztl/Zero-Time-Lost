@@ -314,7 +314,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 跨分钟数字不跳位。② 高度 560 时主时钟为 56，天气胶囊完整。
 
-- [ ] Step 4.3: 天气胶囊（Q07）
+- [x] Step 4.3: 天气胶囊（Q07）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`.info-dock · #cityName / #weatherText / #weatherSubline`
   - **目标文件**　`desktop/home/homewidget.cpp`
   - **实现指南**　T1–T3、T5。将设置中当前城市、天气、温度合成蓝点胶囊，不提供城市切换。下方依次排风向风级、湿度、发布时间，缺项不占位，失败沿用不可用提示。沿用 HomeWidget::updateWeather 的实况和错误分支。 前置 A。
@@ -634,5 +634,6 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **实现指南**　T1–T3、T5。托盘和自启动用灰蓝开关行。目录、完整备份、恢复和统计独立成组。保留托盘、自启、目录、备份及恢复槽。
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 打开目录仍定位原位置。② 取消恢复不更改文件。
+
 
 
