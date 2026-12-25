@@ -418,7 +418,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
 
 ## Phase 6　Qt Note 与 Chat（11 项）
 
-- [ ] Step 6.1: Note 工具栏（Q21）
+- [x] Step 6.1: Note 工具栏（Q21）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`notesPage() · switchNote() / .tools`
   - **目标文件**　`desktop/note/notewidget.cpp`
   - **实现指南**　T3–T5。纸条、书签、秘密仅显示名称，秘密页单独显示锁态与上锁入口。筛选、新增随类别变化，空态保留清除条件入口。保留 filterCards、openFilter 和离页校验。

@@ -49,6 +49,12 @@ void addDialogHeader(QVBoxLayout *layout,QDialog *dialog){
     row->addWidget(heading,1);row->addWidget(close);layout->addLayout(row);QObject::connect(close,&QPushButton::clicked,dialog,&QDialog::reject);
 }
 
+void updateSecretLockControls(QWidget *page,NoteDepartment *dept){
+    const bool unlocked=dept->hasSecretSession()||dept->unlocked();
+    page->findChild<QLabel*>("noteSecretLockStatus")->setText(unlocked?"已解锁":"已锁定");
+    page->findChild<QPushButton*>("noteSecretLock")->setEnabled(unlocked);
+}
+
 }
 NoteWidget::NoteWidget(NoteDepartment *department,QWidget *parent):QWidget(parent),dept(department){
     setAttribute(Qt::WA_StyledBackground,true);setObjectName("notePage");setStyleSheet(UiPalette::style(NoteStyle::sheet));setFocusPolicy(Qt::StrongFocus);
@@ -56,8 +62,13 @@ NoteWidget::NoteWidget(NoteDepartment *department,QWidget *parent):QWidget(paren
     auto bar=new QHBoxLayout;tabs=new QTabBar;tabs->setObjectName("noteTabs");tabs->setExpanding(false);for(const auto &name:{"纸条","书签","秘密"})tabs->addTab(name);
     filterButton=new NoteStyle::Button("启用筛选",true);filterButton->setObjectName("noteFilter");
     add=new NoteStyle::Button("新增纸条");add->setObjectName("noteAdd");
-    bar->setSpacing(10);bar->addWidget(tabs);bar->addWidget(add);addPageHeader(layout,"Note",bar);
-    auto filters=new QHBoxLayout;filters->addWidget(filterButton);filters->addStretch();layout->addLayout(filters);
+    auto secretControls=new QWidget(this);
+    auto secretBar=new QHBoxLayout(secretControls);secretBar->setContentsMargins(0,0,0,0);secretBar->setSpacing(10);
+    auto lockStatus=new QLabel;lockStatus->setObjectName("noteSecretLockStatus");lockStatus->setProperty("role","muted");
+    auto lock=new NoteStyle::Button("立即上锁",true);lock->setObjectName("noteSecretLock");
+    secretBar->addWidget(lockStatus);secretBar->addWidget(lock);secretControls->hide();
+    bar->setSpacing(10);bar->addWidget(tabs);bar->addWidget(secretControls);bar->addWidget(filterButton);bar->addWidget(add);addPageHeader(layout,"Note",bar);
+    updateSecretLockControls(this,dept);
     notice=new QLabel;notice->setObjectName("noteMigrationNotice");notice->setWordWrap(true);notice->setProperty("role","muted");layout->addWidget(notice);
     scroll=new QScrollArea;scroll->setWidgetResizable(true);scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);scroll->setObjectName("noteScroll");
     canvas=new QWidget;canvas->setObjectName("noteCanvas");canvas->setAcceptDrops(true);canvas->installEventFilter(this);scroll->setWidget(canvas);scroll->viewport()->installEventFilter(this);layout->addWidget(scroll,1);
@@ -67,9 +78,12 @@ NoteWidget::NoteWidget(NoteDepartment *department,QWidget *parent):QWidget(paren
     connect(filterButton,&QPushButton::clicked,this,&NoteWidget::toggleFilter);
     connect(emptyAction,&QPushButton::clicked,this,[this]{if(filter.active()){filter={};filterCards();}else edit();});
     connect(add,&QPushButton::clicked,this,[this]{edit();});
-    connect(tabs,&QTabBar::currentChanged,this,[this](int index){
+    connect(lock,&QPushButton::clicked,this,[this]{dept->lock();});
+    connect(dept,&NoteDepartment::locked,this,[this]{updateSecretLockControls(this,dept);});
+    connect(tabs,&QTabBar::currentChanged,this,[this,secretControls](int index){
         if(!prepareLeave()){QSignalBlocker blocker(tabs);tabs->setCurrentIndex(activeTab);return;}
-        activeTab=index;filter={};appliedFilter={};add->setText(index==0?"新增纸条":index==1?"新增书签":"新增秘密");
+        activeTab=index;filter={};appliedFilter={};add->setText("新增"+tabs->tabText(index));
+        updateSecretLockControls(this,dept);secretControls->setVisible(index==2);
         refresh();
     });
     connect(dept,&NoteDepartment::changed,this,[this]{QTimer::singleShot(0,this,&NoteWidget::refresh);});
@@ -262,6 +276,7 @@ void NoteWidget::edit(QJsonObject e){
 }
 void NoteWidget::secretEditor(QJsonObject e){
     if(!ensureUnlocked(true))return;
+    updateSecretLockControls(this,dept);
     if(e.value("legacy").toBool()){dept->lock();refresh();return;}
     if(!dept->openSecret(e.value("id").toString())){QMessageBox::warning(this,"无法查看秘密",dept->error());return;}
     e=dept->entry(e.value("id").toString());if(e.isEmpty()){dept->lock();return;}
@@ -295,6 +310,7 @@ void NoteWidget::secretEditor(QJsonObject e){
     });
     connect(dept,&NoteDepartment::locked,&dialog,&QDialog::reject);
     NoteStyle::placeDialog(dialog,this,QSize(560,520),false);PopupPolicy::exec(dialog);disconnect(dept,nullptr,&dialog,nullptr);disconnect(&fields,nullptr,&dialog,nullptr);fields.body->clear();fields.title->clear();e={};dept->closeSecret();
+    updateSecretLockControls(this,dept);
 }
 void NoteWidget::manage(const QString &action){
     const auto name=action=="密码设置"?(dept->exists()?QString("修改密码"):QString("初始化")):action;
