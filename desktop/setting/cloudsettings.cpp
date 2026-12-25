@@ -18,7 +18,7 @@ struct CredentialField {
         const auto metadata = config["credentialStatus"].toObject()[key].toObject();
         const auto source = metadata["source"].toString();
         const auto masked = config[key].toString();
-        QString state = masked.isEmpty() ? "未配置" : "已配置（" + masked + "）";
+        QString state = masked.isEmpty() ? "未配置" : "已配置（" + (key == "apiKey" ? QString("••••••••") : masked) + "）";
         if (source == "cleared") state = "已清除";
         if (source == "environment") state += " · 部署环境提供";
         else if (source == "stored") state += " · 服务器保存";
@@ -668,35 +668,44 @@ CloudSettings::CloudSettings(QWidget *parent) : QWidget(parent) {
     connect(CloudConnection::instance(), &CloudConnection::status, status, &QLabel::setText);
 
     form = aiForm;
-    const auto aiKey = credentialField(form, "apiKey", "DeepSeek Key", "cloudAiApiKey");
-
-    auto briefEnabled = new QCheckBox("启用每日简报");
-    briefEnabled->setObjectName("cloudDailyBriefEnabled");
-    briefEnabled->setChecked(true);
-    form->addRow(briefEnabled);
-
-    auto briefTime = new QLineEdit("08:30");
-    briefTime->setObjectName("cloudDailyBriefTime");
-    briefTime->setPlaceholderText("HH:MM");
-    form->addRow(SettingControls::label("简报时间"), briefTime);
-
-    auto webSearch = new QCheckBox("允许助手联网搜索");
-    webSearch->setObjectName("cloudWebSearchEnabled");
-    webSearch->setChecked(true);
-    form->addRow(webSearch);
-
-    auto aiBtns = new QHBoxLayout;
+    qobject_cast<QGroupBox *>(form->parentWidget())->setTitle(QString());
+    auto aiHeader = new QHBoxLayout;
+    auto aiTitle = new QLabel("AI 与简报");
+    auto aiTitleFont = aiTitle->font();
+    aiTitleFont.setBold(true);
+    aiTitle->setFont(aiTitleFont);
     auto loadAi = new SettingButton("读取云端 AI 设置");
     loadAi->setObjectName("cloudLoadAiConfig");
     auto saveAi = new SettingButton("保存 AI 助手设置");
     saveAi->setObjectName("cloudSaveAiConfig");
     auto testAi = new SettingButton("测试已保存的连接");
     testAi->setObjectName("cloudTestAiConnection");
-    aiBtns->addWidget(loadAi);
-    aiBtns->addWidget(saveAi);
-    aiBtns->addWidget(testAi);
-    aiBtns->addStretch();
-    form->addRow(QString(), aiBtns);
+    aiHeader->addWidget(aiTitle);
+    aiHeader->addStretch();
+    aiHeader->addWidget(testAi);
+    aiHeader->addWidget(loadAi);
+    aiHeader->addWidget(saveAi);
+    form->insertRow(0, aiHeader);
+    const auto aiKey = credentialField(form, "apiKey", "DeepSeek Key", "cloudAiApiKey");
+
+    auto briefEnabled = new QCheckBox("启用每日简报");
+    briefEnabled->setObjectName("cloudDailyBriefEnabled");
+    briefEnabled->setChecked(true);
+    auto briefTime = new QLineEdit("08:00");
+    briefTime->setObjectName("cloudDailyBriefTime");
+    briefTime->setPlaceholderText("HH:MM");
+    auto briefRow = new QHBoxLayout;
+    briefRow->setSpacing(10);
+    briefRow->addWidget(briefEnabled);
+    briefRow->addWidget(SettingControls::label("简报时间"));
+    briefRow->addWidget(briefTime);
+    briefRow->addStretch();
+    form->addRow(briefRow);
+
+    auto webSearch = new QCheckBox("允许助手联网搜索");
+    webSearch->setObjectName("cloudWebSearchEnabled");
+    webSearch->setChecked(true);
+    form->addRow(webSearch);
 
     m_refreshers.append(bindConfig(this, form, loadAi, saveAi, "/v1/agent/config", {aiKey}, {briefEnabled, briefTime, webSearch},
         [=](const QJsonObject &r, const std::function<bool(QWidget *)> &writable) {

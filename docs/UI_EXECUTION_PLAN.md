@@ -625,7 +625,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 读到 AppID 后可完整查看。② 未修改密钥时保存不会提交遮罩值。
 
-- [ ] Step 7.16: 助手设置卡（Q43）
+- [x] Step 7.16: 助手设置卡（Q43）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`settingCards() · AI 与简报 / #web`
   - **目标文件**　`desktop/setting/cloudsettings.cpp`
   - **实现指南**　T1–T3、T5。测试、读取、保存靠右，Key 只显示遮蔽状态。简报开关与时间同行，目标为每日 08:00，按实际读取值回显，联网权限仅在设置内展示。保留测试、联网权限与真实简报时间。 前置 F。
