@@ -744,7 +744,15 @@ CloudSettings::CloudSettings(QWidget *parent) : QWidget(parent) {
     form = siteForm;
     auto siteTitle = new QLineEdit;
     siteTitle->setObjectName("cloudSiteTitle");
-    form->addRow(SettingControls::label("备案网站名称"), siteTitle);
+    form->addRow(SettingControls::label("站点标题"), siteTitle);
+
+    auto siteSubtitle = new QLineEdit;
+    siteSubtitle->setObjectName("cloudSiteSubtitle");
+    form->addRow(SettingControls::label("副标题"), siteSubtitle);
+
+    auto siteOwner = new QLineEdit;
+    siteOwner->setObjectName("cloudSiteOwner");
+    form->addRow(SettingControls::label("署名"), siteOwner);
 
     auto siteIcp = new QLineEdit;
     siteIcp->setObjectName("cloudSiteIcp");
@@ -760,18 +768,22 @@ CloudSettings::CloudSettings(QWidget *parent) : QWidget(parent) {
     loadSite->setObjectName("cloudLoadSiteConfig");
     auto saveSite = new SettingButton("保存备案主页设置");
     saveSite->setObjectName("cloudSaveSiteConfig");
+    siteBtns->addStretch();
     siteBtns->addWidget(loadSite);
     siteBtns->addWidget(saveSite);
-    siteBtns->addStretch();
     form->addRow(QString(), siteBtns);
 
-    m_refreshers.append(bindConfig(this, form, loadSite, saveSite, "/v1/site/config", {}, {siteTitle, siteIcp, siteMps},
+    m_refreshers.append(bindConfig(this, form, loadSite, saveSite, "/v1/site/config", {}, {siteTitle, siteSubtitle, siteOwner, siteIcp, siteMps},
         [=](const QJsonObject &r, const std::function<bool(QWidget *)> &writable) {
             if (writable(siteTitle)) siteTitle->setText(r["siteTitle"].toString());
+            if (writable(siteSubtitle)) siteSubtitle->setText(r["siteSubtitle"].toString());
+            if (writable(siteOwner)) siteOwner->setText(r["ownerName"].toString());
             if (writable(siteIcp)) siteIcp->setText(r["icpNumber"].toString());
             if (writable(siteMps)) siteMps->setText(r["mpsNumber"].toString());
         },
         [=] { return QJsonObject{{"siteTitle", siteTitle->text().trimmed()},
+                                {"siteSubtitle", siteSubtitle->text().trimmed()},
+                                {"ownerName", siteOwner->text().trimmed()},
                                 {"icpNumber", siteIcp->text().trimmed()},
                                 {"mpsNumber", siteMps->text().trimmed()}}; }));
 

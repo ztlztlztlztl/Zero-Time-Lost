@@ -639,7 +639,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 关闭时仍能操作总开关。② 重新开启保留输入和遮罩。
 
-- [ ] Step 7.18: 个人主页配置卡（Q45）
+- [x] Step 7.18: 个人主页配置卡（Q45）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`settingCards() · 个人主页 / landing()`
   - **目标文件**　`desktop/setting/cloudsettings.cpp`
   - **实现指南**　T1–T3、T5。标题、副标题和署名分行。两类备案号并列或换行，读取保存靠右。保留 SiteConfig 的五字段和保存路径，仅对照预览排版。 前置 F。
