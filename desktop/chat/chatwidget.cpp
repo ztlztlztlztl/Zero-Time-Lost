@@ -72,7 +72,7 @@ QLabel *createEmptyState(QWidget *parent) {
         "记一条纸条，标题是读书清单\n"
         "收藏网址 https://example.org\n"
         "静音来自 news@example.org 的邮件\n"
-        "联网查一下今天的科技新闻\\n"
+        "联网查一下今天的科技新闻\n"
         "帮助",
         parent);
     label->setObjectName("chatEmptyState");
@@ -204,6 +204,7 @@ void ChatWidget::appendBubble(const QString &role, const QString &text) {
     }
     auto *row = new QHBoxLayout();
     auto *label = new QLabel(text, m_listHost);
+    label->setTextFormat(Qt::PlainText);
     label->setWordWrap(true);
     label->setTextInteractionFlags(Qt::TextSelectableByMouse);
     label->setMaximumWidth(720);
