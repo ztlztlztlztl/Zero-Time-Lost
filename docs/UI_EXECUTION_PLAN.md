@@ -483,7 +483,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **人工验收标准**　① 已完成一项、未完成两项时显示总数 3 和未完成 2。② 同一日自动简报重连后只出现一次。
   - **依赖缺口**　桌面手动简报响应仅含 `brief` 字符串，历史消息仅含 `role` 与 `content`，没有可复用的四行结构化字段或自动简报类型标记。无法安全地生成天气、今日标签、DDL、邮件行，也无法让自动历史装载复用卡片视图。保留普通消息正文显示；补齐真实结构化响应与历史标记后再实施并验收，本项保持未勾选。
 
-- [ ] Step 6.10: 待确认操作卡（Q29）
+- [x] Step 6.10: 待确认操作卡（Q29）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`chatPage() · .box.interval · decide()`
   - **目标文件**　`desktop/chat/chatwidget.cpp`
   - **实现指南**　T3–T5。模块色左线与摘要区分操作。只留确认、取消，忙碌时禁用，不加查看或撤销。复用 showPendingCard、handleActionDecision、setBusy 和原操作 ID。 前置 D。

@@ -84,17 +84,29 @@ ChatWidget::ChatWidget(QWidget *parent) : QWidget(parent) {
     m_cardHost = new QFrame(this);
     m_cardHost->setObjectName("pendingActionCard");
     m_cardHost->setStyleSheet(
-        QString("#pendingActionCard { border: 1px solid %1; border-radius: 8px; background: %2; padding: 8px; }").arg(UiPalette::Chat.name(), UiPalette::tint(UiPalette::Chat).name()));
-    auto *cardLayout = new QHBoxLayout(m_cardHost);
+        QString("#pendingActionCard { border: 1px solid %1; border-left: 4px solid %1; border-radius: 8px; background: %2; padding: 8px; }")
+            .arg(UiPalette::Chat.name(), UiPalette::Surface.name()));
+    auto *cardLayout = new QVBoxLayout(m_cardHost);
+    cardLayout->setContentsMargins(12, 10, 12, 10);
+    cardLayout->setSpacing(8);
+    auto *cardHeading = new QLabel("待确认操作", m_cardHost);
+    cardHeading->setStyleSheet(QString("color: %1; font-weight: 600;").arg(UiPalette::Chat.name()));
     m_cardSummary = new QLabel(m_cardHost);
+    m_cardSummary->setObjectName("pendingActionSummary");
     m_cardSummary->setWordWrap(true);
+    m_cardSummary->setStyleSheet(QString("color: %1; background: %2; border: 1px solid %3; border-radius: 6px; padding: 10px 12px;")
+                                     .arg(UiPalette::Text.name(), UiPalette::tint(UiPalette::Chat).name(), UiPalette::tint(UiPalette::Chat, .45).name()));
+    auto *actions = new QHBoxLayout();
+    actions->addStretch();
     m_confirmBtn = new QPushButton("确认执行", m_cardHost);
     m_confirmBtn->setObjectName("chatConfirmAction");
     m_cancelBtn = new QPushButton("取消", m_cardHost);
     m_cancelBtn->setObjectName("chatCancelAction");
-    cardLayout->addWidget(m_cardSummary, 1);
-    cardLayout->addWidget(m_confirmBtn);
-    cardLayout->addWidget(m_cancelBtn);
+    actions->addWidget(m_confirmBtn);
+    actions->addWidget(m_cancelBtn);
+    cardLayout->addWidget(cardHeading);
+    cardLayout->addWidget(m_cardSummary);
+    cardLayout->addLayout(actions);
     m_cardHost->hide();
     root->addWidget(m_cardHost);
 
@@ -121,6 +133,8 @@ void ChatWidget::setBusy(bool busy) {
     m_sendBtn->setEnabled(!busy);
     m_briefBtn->setEnabled(!busy);
     m_input->setEnabled(!busy);
+    m_confirmBtn->setEnabled(!busy && !m_actionSubmitting);
+    m_cancelBtn->setEnabled(!busy && !m_actionSubmitting);
 }
 
 void ChatWidget::appendBubble(const QString &role, const QString &text) {
@@ -152,7 +166,7 @@ void ChatWidget::appendBubble(const QString &role, const QString &text) {
 void ChatWidget::showPendingCard(const QJsonObject &action) {
     ++m_pendingRevision;
     m_pendingActionId = action.value("id").toString();
-    m_cardSummary->setText("待确认操作：" + action.value("summary").toString());
+    m_cardSummary->setText(action.value("summary").toString());
     m_cardHost->setVisible(!m_pendingActionId.isEmpty());
 }
 
