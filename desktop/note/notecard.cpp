@@ -2,6 +2,7 @@
 #include "notecard.h"
 #include "notestyle.h"
 #include "settingcontrols.h"
+#include <QDateTime>
 
 namespace {
 // Plain text summaries wrap to a fixed number of lines and elide the last one.
@@ -145,11 +146,14 @@ bool NoteFields::eventFilter(QObject *object,QEvent *event){
     return QWidget::eventFilter(object,event);
 }
 NoteCard::NoteCard(const QJsonObject &e,NoteDepartment *department,QWidget *parent):QFrame(parent),dept(department),record(e){
+    const int kind=e["kind"].toInt();
+    const bool paper=kind==2;
     setObjectName("noteCard");setProperty("noteId",id());setProperty("selected",false);setFocusPolicy(Qt::StrongFocus);setAttribute(Qt::WA_StyledBackground,true);
-    layout=new QVBoxLayout(this);layout->setContentsMargins(16,14,16,14);layout->setSpacing(0);
-    small=new QWidget;small->setObjectName("noteCardSummary");auto content=new QVBoxLayout(small);content->setContentsMargins(0,0,0,0);content->setSpacing(7);
-    heading=new SummaryLabel(2,16,UiPalette::color("#d5dcda"));heading->setObjectName("noteCardTitle");
-    if(e["kind"].toInt()==1){
+    if(paper)setProperty("paperCard",true);
+    layout=new QVBoxLayout(this);layout->setContentsMargins(16,paper?16:14,16,paper?16:14);layout->setSpacing(0);
+    small=new QWidget;small->setObjectName("noteCardSummary");auto content=new QVBoxLayout(small);content->setContentsMargins(0,0,0,0);content->setSpacing(paper?8:7);
+    heading=new SummaryLabel(paper?1:2,16,UiPalette::color("#d5dcda"));heading->setObjectName("noteCardTitle");
+    if(kind==1){
         auto top=new QHBoxLayout;top->setContentsMargins(0,0,0,0);top->setSpacing(4);
         top->addWidget(heading,1,Qt::AlignTop);
         auto locate=new BookmarkIconButton(BookmarkIconButton::Locate),edit=new BookmarkIconButton(BookmarkIconButton::Edit);
@@ -162,10 +166,22 @@ NoteCard::NoteCard(const QJsonObject &e,NoteDepartment *department,QWidget *pare
         connect(edit,&QPushButton::clicked,this,[this]{emit selected(this,false);emit expansionRequested(this);});
     }else content->addWidget(heading);
     type=new SummaryLabel(1,12,UiPalette::color("#789183"));type->setObjectName("noteCardType");content->addWidget(type);
-    preview=new SummaryLabel(e["kind"].toInt()==2?3:1,14,UiPalette::color("#929a9f"));preview->setObjectName("noteCardPreview");content->addWidget(preview);
+    preview=new SummaryLabel(paper?2:1,14,UiPalette::color("#929a9f"));preview->setObjectName("noteCardPreview");content->addWidget(preview);
     content->addStretch();
-    meta=new SummaryLabel(1,12,UiPalette::color("#789183"));meta->setObjectName("noteCardTags");content->addWidget(meta);
-    if(e["kind"].toInt()==0)content->addWidget(new LockMark,0,Qt::AlignRight);
+    meta=new SummaryLabel(1,12,UiPalette::color("#789183"));meta->setObjectName("noteCardTags");
+    if(paper){
+        auto footer=new QHBoxLayout;
+        footer->setSpacing(8);
+        footer->addWidget(meta,1);
+        auto updated=new QLabel;
+        updated->setObjectName("noteCardUpdatedAt");
+        updated->setTextFormat(Qt::PlainText);
+        updated->setAlignment(Qt::AlignRight|Qt::AlignVCenter);
+        updated->setAttribute(Qt::WA_TransparentForMouseEvents);
+        footer->addWidget(updated);
+        content->addLayout(footer);
+    }else content->addWidget(meta);
+    if(kind==0)content->addWidget(new LockMark,0,Qt::AlignRight);
     layout->addWidget(small);updateRecord(e);
 }
 void NoteCard::updateRecord(const QJsonObject &e){
@@ -173,8 +189,18 @@ void NoteCard::updateRecord(const QJsonObject &e){
     record=e;heading->setText(e["title"].toString());heading->setToolTip(e["title"].toString());setAccessibleName(e["title"].toString());
     const int kind=e["kind"].toInt();type->setVisible(kind==1);preview->setVisible(kind!=0);meta->setVisible(kind!=0&&!e["tags"].toString().isEmpty());
     meta->setText(e["tags"].toString().replace(",","   "));meta->setToolTip(e["tags"].toString());
-    if(kind==2)preview->setText(e["body"].toString());
-    else if(kind==1){
+    if(kind==2){
+        preview->setText(e["body"].toString());
+        if(auto updated=small->findChild<QLabel*>("noteCardUpdatedAt")){
+            const auto raw=e["updatedAt"].toString();
+            const auto time=QDateTime::fromString(raw,Qt::ISODateWithMs);
+            const bool utc=time.isValid()&&(time.timeSpec()==Qt::UTC||
+                (time.timeSpec()==Qt::OffsetFromUTC&&time.offsetFromUtc()==0));
+            updated->setText(utc?time.toLocalTime().toString("yyyy-MM-dd HH:mm"):QString());
+            updated->setToolTip(utc?raw:QString());
+            updated->setVisible(utc);
+        }
+    }else if(kind==1){
         const auto target=e["target"].toString(),targetType=e["targetType"].toString();
         type->setText(targetType=="website"?"网站":targetType=="folder"?"文件夹":"文件");
         preview->setText(targetType=="website"?QUrl(target).host():QFileInfo(QDir::fromNativeSeparators(target)).fileName());

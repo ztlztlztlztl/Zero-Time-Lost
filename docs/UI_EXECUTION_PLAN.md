@@ -425,7 +425,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 切到秘密不显示纸条操作。② 清除筛选后列表恢复。
 
-- [ ] Step 6.2: 纸条卡（Q22）
+- [x] Step 6.2: 纸条卡（Q22）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`notesPage() · .tile.interval / .tile.selected`
   - **目标文件**　`desktop/note/notecard.cpp`、`desktop/note/notestyle.h`、`desktop/note/notewidget.cpp`
   - **实现指南**　T3–T5。纸条最小高 112，3px 绿线、标题和两行摘要。标签靠左，修改时间靠右，选中柔底描边。复用卡片 ID 与 relayout，整卡柔底且标题颜色不变。 前置 C。
