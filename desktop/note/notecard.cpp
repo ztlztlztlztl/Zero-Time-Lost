@@ -177,6 +177,7 @@ NoteCard::NoteCard(const QJsonObject &e,NoteDepartment *department,QWidget *pare
     setObjectName("noteCard");setProperty("noteId",id());setProperty("selected",false);setFocusPolicy(Qt::StrongFocus);setAttribute(Qt::WA_StyledBackground,true);
     if(paper)setProperty("paperCard",true);
     const bool bookmark=kind==1;
+    if(paper||bookmark)setStyleSheet("QFrame#noteCard[dragReady=\"true\"] { border-style: dashed; }");
     const int verticalPadding=paper||bookmark?16:14;
     layout=new QVBoxLayout(this);layout->setContentsMargins(16,verticalPadding,16,verticalPadding);layout->setSpacing(0);
     small=new QWidget;small->setObjectName("noteCardSummary");auto content=new QVBoxLayout(small);content->setContentsMargins(0,0,0,0);content->setSpacing(paper||bookmark?8:7);
@@ -324,8 +325,26 @@ void NoteCard::focusOutEvent(QFocusEvent *event){
 }
 
 
-void NoteCard::setDragReady(bool ready){setProperty("dragReady",ready);update();emit dragReadyChanged(ready);}
+void NoteCard::setDragReady(bool ready){
+    setProperty("dragReady",ready);
+    if(record["kind"].toInt()!=0){
+        if(ready){
+            auto opacity=new QGraphicsOpacityEffect;
+            opacity->setOpacity(0.6);
+            setGraphicsEffect(opacity);
+        }else setGraphicsEffect(nullptr);
+        style()->unpolish(this);style()->polish(this);
+    }
+    update();emit dragReadyChanged(ready);
+}
 void NoteCard::paintEvent(QPaintEvent *event){
     QFrame::paintEvent(event);
-    if(property("dragReady").toBool()){QPainter painter(this);painter.setRenderHint(QPainter::Antialiasing);painter.setPen(QPen(UiPalette::color("#64e9a2"),3));painter.drawLine(8,2,width()-8,2);}
+    if(record["kind"].toInt()==0&&property("dragReady").toBool()){
+        QPainter painter(this);painter.setRenderHint(QPainter::Antialiasing);painter.setPen(QPen(UiPalette::color("#64e9a2"),3));painter.drawLine(8,2,width()-8,2);
+    }
+    const auto progress=property("dragProgress").toDouble();
+    if(progress>0){
+        QPainter painter(this);
+        painter.fillRect(QRectF(0,height()-2,width()*progress,2),UiPalette::color("#64e9a2"));
+    }
 }

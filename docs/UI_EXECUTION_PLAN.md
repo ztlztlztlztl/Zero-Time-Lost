@@ -446,7 +446,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 一次验证后双击两张卡不再重复询问。② 手动锁定和切屏返回均无正文残留。
 
-- [ ] Step 6.5: 卡片拖动反馈（Q25）
+- [x] Step 6.5: 卡片拖动反馈（Q25）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`hold() · .tile.dragging`
   - **目标文件**　`desktop/note/notewidget.cpp`、`desktop/note/notecard.cpp`
   - **实现指南**　T3–T5。按住纸条或书签时底部 2px 进度条线性填满，450ms 后进入虚线拖动态，透明度 .6，释放或取消清除反馈。复用 startCardDrag、dropTarget 和 moveCard，反馈不执行排序。

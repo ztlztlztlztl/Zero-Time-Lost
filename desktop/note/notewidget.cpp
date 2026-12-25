@@ -10,6 +10,21 @@
 #include "popuppolicy.h"
 #include "draftstore.h"
 namespace {
+constexpr int cardHoldDuration = 450;
+
+QVariantAnimation *cardHoldAnimation(NoteCard *card){
+    return card->findChild<QVariantAnimation*>("noteCardHold",Qt::FindDirectChildrenOnly);
+}
+
+void clearCardHold(NoteCard *card){
+    if(!card)return;
+    if(auto animation=cardHoldAnimation(card)){
+        animation->stop();
+        card->setProperty("dragProgress",0.0);
+        card->update();
+    }
+}
+
 // Route Esc, window-close and popup dismissal through the same draft guard.
 class DraftDialog:public QDialog {
 public:
@@ -91,7 +106,8 @@ NoteWidget::NoteWidget(NoteDepartment *department,QWidget *parent):QWidget(paren
     connect(ConfigManager::getInstance(),&ConfigManager::noteTagsChanged,this,&NoteWidget::refresh);
     auto create=new QShortcut(QKeySequence("Ctrl+N"),this);create->setContext(Qt::WidgetWithChildrenShortcut);connect(create,&QShortcut::activated,this,[this]{edit();});
     auto find=new QShortcut(QKeySequence::Find,this);find->setContext(Qt::WidgetWithChildrenShortcut);connect(find,&QShortcut::activated,this,&NoteWidget::openFilter);
-    longPress.setSingleShot(true);longPress.setInterval(450);connect(&longPress,&QTimer::timeout,this,&NoteWidget::startCardDrag);
+    longPress.setSingleShot(true);longPress.setTimerType(Qt::PreciseTimer);longPress.setInterval(cardHoldDuration);
+    connect(&longPress,&QTimer::timeout,this,&NoteWidget::startCardDrag);
     dropMarker=new QFrame(canvas);dropMarker->setStyleSheet(UiPalette::style("background:#3caa70;"));dropMarker->hide();
     qApp->installEventFilter(this);refresh();
 }
@@ -126,6 +142,15 @@ void NoteWidget::refresh(){
         auto card=cards.value(id);
         if(!card){
             card=new NoteCard(e,dept,canvas);cards.insert(id,card);
+            if(e["kind"].toInt()!=0){
+                auto hold=new QVariantAnimation(card);
+                hold->setObjectName("noteCardHold");hold->setDuration(cardHoldDuration);
+                hold->setStartValue(0.0);hold->setEndValue(1.0);
+                connect(hold,&QVariantAnimation::valueChanged,card,[card](const QVariant &value){
+                    card->setProperty("dragProgress",value);
+                    card->update();
+                });
+            }
             connect(card,&NoteCard::saveFailed,this,&NoteWidget::saveFailed);
             connect(card,&NoteCard::selected,this,[this](NoteCard *chosen,bool toggle){const bool selected=!toggle||!chosen->property("selected").toBool();for(auto c:cards)c->select(c==chosen&&selected);});
             connect(card,&NoteCard::expansionRequested,this,&NoteWidget::expand);
@@ -223,9 +248,15 @@ bool NoteWidget::eventFilter(QObject *object,QEvent *event){
         drop->acceptProposedAction();return true;
     }
     if(object==canvas&&event->type()==QEvent::DragLeave)dropMarker->hide();
-    if(event->type()==QEvent::MouseButtonRelease||event->type()==QEvent::ApplicationDeactivate){longPress.stop();dragCandidate=nullptr;}
-    if(event->type()==QEvent::MouseMove&&dragCandidate){
-        auto mouse=static_cast<QMouseEvent*>(event);if((mouse->globalPosition().toPoint()-dragPress).manhattanLength()>QApplication::startDragDistance()){longPress.stop();dragCandidate=nullptr;}
+    if(dragCandidate){
+        const auto type=event->type();
+        const bool moved=type==QEvent::MouseMove&&
+            (static_cast<QMouseEvent*>(event)->globalPosition().toPoint()-dragPress).manhattanLength()>QApplication::startDragDistance();
+        if(type==QEvent::MouseButtonRelease||type==QEvent::ApplicationDeactivate||moved||
+           (type==QEvent::Hide&&object==dragCandidate.data())||
+           (type==QEvent::KeyPress&&static_cast<QKeyEvent*>(event)->key()==Qt::Key_Escape)){
+            longPress.stop();clearCardHold(dragCandidate);dragCandidate=nullptr;
+        }
     }
 
     if(event->type()==QEvent::MouseButtonPress){
@@ -234,8 +265,11 @@ bool NoteWidget::eventFilter(QObject *object,QEvent *event){
             if(clicked&&static_cast<QMouseEvent*>(event)->button()==Qt::LeftButton){
                 const auto point=clicked->mapFromGlobal(static_cast<QMouseEvent*>(event)->globalPosition().toPoint());
                 bool editable=qobject_cast<QLineEdit*>(widget)||qobject_cast<QTextEdit*>(widget)||qobject_cast<QAbstractButton*>(widget)||qobject_cast<QAbstractScrollArea*>(widget);
-                if(!editable&&(!clicked->expanded()||point.y()<64||widget->objectName()=="noteDragHandle")){
-                    dragCandidate=clicked;dragPress=static_cast<QMouseEvent*>(event)->globalPosition().toPoint();longPress.start();
+                if(!editable&&(!clicked->expanded()||point.y()<64||widget->objectName()=="noteDragHandle")&&dragCandidate!=clicked){
+                    clearCardHold(dragCandidate);
+                    dragCandidate=clicked;dragPress=static_cast<QMouseEvent*>(event)->globalPosition().toPoint();
+                    if(auto hold=cardHoldAnimation(clicked))hold->start();
+                    longPress.start();
                 }
             }
             if(!clicked){for(auto c:cards)c->select(false);}
@@ -365,7 +399,8 @@ NoteCard *NoteWidget::dropTarget(const QPoint &point) const {
     }return best;
 }
 void NoteWidget::startCardDrag(){
-    auto card=dragCandidate;dragCandidate=nullptr;if(!card||!card->isVisible()||!card->save())return;
+    auto card=dragCandidate;dragCandidate=nullptr;clearCardHold(card);
+    if(!card||!card->isVisible()||!card->save())return;
     card->setDragReady(true);card->repaint();
     QDrag drag(this);auto mime=new QMimeData;mime->setData("application/x-ztl-note",card->id().toUtf8());drag.setMimeData(mime);
     drag.setPixmap(card->grab().scaled(180,180,Qt::KeepAspectRatio,Qt::SmoothTransformation));drag.exec(Qt::MoveAction);if(card)card->setDragReady(false);dropMarker->hide();
