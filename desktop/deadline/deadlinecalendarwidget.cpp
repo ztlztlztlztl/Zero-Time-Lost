@@ -125,11 +125,18 @@ class CalendarHeader : public QHeaderView {
             p->drawText(QRect(rect.left() + 4, rect.top() + 48, rect.width() - 8, 16), Qt::AlignCenter,
                         p->fontMetrics().elidedText(alm.subtitle(), Qt::ElideRight, rect.width() - 8));
 
-            // All-day labels (y = 66 + i*22)
-            p->setFont(font());
             const auto labels = model()->headerData(section, orientation(), C::LabelsRole).toStringList();
-            for (int i = 0; i < qMin(3, labels.size()); ++i) {
-                const QRect pill(rect.left() + 5, rect.top() + 66 + i * 22, rect.width() - 10, 19);
+            // Keep a distinct, fixed all-day band below the weekday heading.
+            const int allDayTop = rect.top() + 66;
+            const int allDayHeight = rect.height() - 66;
+            p->fillRect(QRect(rect.left(), allDayTop, rect.width(), allDayHeight), UiPalette::color("#15181f"));
+            p->setPen(UiPalette::color("#262c36"));
+            p->drawLine(rect.left(), allDayTop - 3, rect.right(), allDayTop - 3);
+            p->setFont(font());
+            const int labelRows = qMin(3, labels.size());
+            const int labelTop = allDayTop + qMax(0, (allDayHeight - 22 * labelRows) / 2);
+            for (int i = 0; i < labelRows; ++i) {
+                const QRect pill(rect.left() + 5, labelTop + i * 22, rect.width() - 10, 19);
                 p->setPen(Qt::NoPen);
                 p->setBrush(UiPalette::tint(UiPalette::CalendarLabel));
                 p->drawRoundedRect(pill, 4, 4);
@@ -156,6 +163,8 @@ class CalendarDelegate : public QStyledItemDelegate {
         const bool month = index.data(C::MonthRole).toBool(), today = date == QDate::currentDate();
         p->fillRect(option.rect, index.data(Qt::BackgroundRole).value<QBrush>());
         if (!month) {
+            if (option.state & QStyle::State_MouseOver)
+                p->fillRect(option.rect, UiPalette::color(255, 255, 255, 12));
             const auto top = index.data(C::HighlightTopRole), bottom = index.data(C::HighlightBottomRole);
             if (top.isValid() && bottom.isValid())
                 p->fillRect(QRect(option.rect.left(), option.rect.top() + top.toInt(), option.rect.width(), bottom.toInt() - top.toInt()),
@@ -900,6 +909,8 @@ bool DeadlineCalendarWidget::eventFilter(QObject *object, QEvent *event) {
         if (event->type() == QEvent::MouseButtonDblClick) {
             auto mouse = static_cast<QMouseEvent *>(event);
             if (mouse->button() == Qt::LeftButton) {
+                if (!monthView)
+                    setProperty("pendingWeekCreate", property("pendingWeekCreate").toULongLong() + 1);
                 dragMode = DragNone;
                 dragging = false;
                 activateCell(grid->indexAt(mouse->position().toPoint()), mouse->position().toPoint());
@@ -975,11 +986,13 @@ bool DeadlineCalendarWidget::eventFilter(QObject *object, QEvent *event) {
                     dragEndMin = hitItem.isInterval() ? qMax(dragStartMin + 15, minutes(hitItem.due)) : dragStartMin + 30;
                     dragDurationMin = qMax(15, dragEndMin - dragStartMin);
                     dragAnchorMin = m;
-                } else {
+                } else if (id.isEmpty()) {
                     dragMode = DragCreate;
                     dragAnchorMin = m;
                     dragStartMin = m;
                     dragEndMin = qMin(1440, m + 30);
+                } else {
+                    dragMode = DragNone;
                 }
             }
         }
@@ -1061,6 +1074,20 @@ bool DeadlineCalendarWidget::eventFilter(QObject *object, QEvent *event) {
                         emit rescheduleRequested(dragItem, dragItem.isInterval() ? newStart : QDateTime(), dragItem.isInterval() ? newDue : newStart);
                     }
                     return true;
+                } else if (mode == DragCreate) {
+                    const auto index = grid->indexAt(mouse->position().toPoint());
+                    if (index.isValid()) {
+                        const int minute = index.data(RowStartRole).toInt();
+                        const auto date = index.data(DateRole).toDate();
+                        const auto token = property("pendingWeekCreate").toULongLong() + 1;
+                        setProperty("pendingWeekCreate", token);
+                        QTimer::singleShot(QApplication::doubleClickInterval(), this, [this, date, minute, token] {
+                            if (property("pendingWeekCreate").toULongLong() != token)
+                                return;
+                            emit createRequested(date, minute, minute == 23 * 60 ? "ddl" : "interval");
+                        });
+                    }
+                    return true;
                 }
             }
         }
@@ -1137,7 +1164,8 @@ void DeadlineCalendarWidget::refresh() {
         grid->setHorizontalHeaderItem(col, head);
         maxLabels = qMax(maxLabels, qMin(3, texts.size()));
     }
-    grid->horizontalHeader()->setFixedHeight(monthView ? 38 : 66 + 22 * maxLabels);
+    const int allDayHeight = qMax(30, 22 * qMin(3, maxLabels));
+    grid->horizontalHeader()->setFixedHeight(monthView ? 38 : 66 + allDayHeight);
 
     const WeekLayout::Metrics metrics{qMax(22, QFontMetrics(grid->font()).height() + 6), 3, 7};
     const auto nowDt = QDateTime::currentDateTime();

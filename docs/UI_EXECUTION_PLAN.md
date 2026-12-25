@@ -21,7 +21,7 @@
 | D | Q28、Q28a、M20 依赖帮助意图、结构化 brief、历史去重与每日调度。Q29 依赖待确认参数。普通消息继续绑定 content。 |
 | E | Q36、Q36a 依赖 calendar.advanceMinutesList 和分渠道回执，按实例、版本及提前量区分。界面不推送或调度。 |
 | F | Q40a、Q42–45 的自动填充依赖真实读取结果与脏字段保护，保留手动读取。 |
-| G | Q16 当前含双击事件，Q17、M08 需要实例级命中和显示节点。若单击入口、首尾配对或编辑绑定缺失，另开交互任务接入，不能改原处理器来伪装完成。 |
+| G | Q16 在本步骤接入空白格单击创建，并保留双击查看；Q17、M08 需要实例级命中和显示节点。首尾配对或编辑绑定缺失时，另开交互任务接入。 |
 
 统计沿用原计划“计数规则”。桌面角标 today + overdue，服务端 todayRemaining + overdue，首页只把往日逾期另列一次。未读使用过滤静音后的全账号 unreadCount。实例操作始终按 taskId 与 key 定位。
 
@@ -380,12 +380,13 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 14–16 与 15–17 交叠时无断线，悬停仅同一对圆点变大。② 15:30 截止项仍可单独完成，卡面全宽同色。
 
-- [ ] Step 5.3: 周视图时间网格（Q16）
+- [x] Step 5.3: 周视图时间网格（Q16）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`week() · #hours / .week-allday-row / .hour-cell · newAt()`
   - **目标文件**　`desktop/deadline/deadlinecalendarwidget.cpp`
-  - **实现指南**　T3–T5。固定星期和全天行，七列铺满，保留 24 小时。悬停仅一格亮 #ffffff0c，单击空格打开对应时段，已有块和滚动不触发新建。沿用 minuteAtViewportPos 和 createRequested，已有双击处理保持原样。 前置 G。
+  - **实现指南**　T3–T5。固定星期表头和独立全天行，七列铺满，保留 24 小时。悬停仅一格亮 #ffffff0c。空白小时格单击后按该格日期和小时发出 createRequested，已有块不触发新建；拖拽创建继续沿用 intervalDraftRequested，双击查看保持原样。沿用 minuteAtViewportPos，滚动时固定星期与全天行。 前置 G。
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 09:00 空格预填当天 09:00–10:00，23 点格按原型预填 23:59 截止。② 从零点滚到末行表头仍在，点击已有块不新建。
+  - **补充意见**　当前空白格释放只在拖动时发出 intervalDraftRequested，普通单击不会创建；全天标签文本存放在日期表头数据中。Q16 在同一控件内接入普通单击创建并将全天内容显示为独立行，不需要新增 API，也不改变已有块的双击查看路径。
 
 - [ ] Step 5.4: 周视图重叠块（Q17）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`week() · .week-ev-block / .week-ddl-chip · groupOf()`
