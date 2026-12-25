@@ -538,7 +538,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
     - **桌面绑定**　接口实现后，通过 `CloudConnection::requestMethod` 在进入邮件设置页和账号或轮询配置变化后读取状态。后台结果更新可复用 `CloudSync::synced` 作为页面可见时的刷新入口，状态请求仅查询记录。按 `Qt::UserRole` 中的地址更新账号行，保留当前选中项和配置输入，忽略配置变化前发出的旧响应。未启用云端或请求失败时显示不可用，轮询停用时优先显示停用。检测字段只消费该接口，收信时间及 `SettingMailAccountsWidget::ckeckLinkable()` 的草稿测试反馈各自沿用原用途。
     - **联调验收**　用两个测试账号分别产生成功和失败，确认异常和检测时间只落到对应账号。停轮询后刷新确认停用，恢复后等真实轮询结果再更新。接口和桌面绑定均通过后记录 Q34 逐账号检测已交付。
 
-- [ ] Step 7.6: 邮箱账号对话框（Q35）
+- [x] Step 7.6: 邮箱账号对话框（Q35）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`manage() · accounts / #veil .pop`
   - **目标文件**　`desktop/setting/settingmailaccountswidget.cpp`
   - **实现指南**　T1–T3、T5。类型、地址、授权码分行，服务器与端口并排。底部区分测试、保存与取消，保留验证提示。原样保留测试、验证、保存和取消信号。

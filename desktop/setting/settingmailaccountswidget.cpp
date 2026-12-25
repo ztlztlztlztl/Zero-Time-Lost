@@ -6,6 +6,8 @@ SettingMailAccountsWidget::SettingMailAccountsWidget(QWidget *parent)
     : QWidget{parent}
 {
     QVBoxLayout *mainLyt = new QVBoxLayout(this);
+    mainLyt->setContentsMargins(22, 22, 22, 22);
+    mainLyt->setSpacing(12);
     QHBoxLayout *typeLyt = new QHBoxLayout();
     m_typeText = new QLabel("邮箱类型：");
     m_typeText->setFixedWidth(100);
@@ -52,10 +54,8 @@ SettingMailAccountsWidget::SettingMailAccountsWidget(QWidget *parent)
     m_serverInput->setPlaceholderText("请输入服务器地址");
     serverLyt->addWidget(m_serverText);
     serverLyt->addWidget(m_serverInput);
-    mainLyt->addLayout(serverLyt);
     QHBoxLayout *portLyt = new QHBoxLayout();
     m_portText = new QLabel("端口号：");
-    m_portText->setFixedWidth(100);
     m_portInput = new QLineEdit();
     m_portInput->setObjectName("accountPort");
     m_portInput->setText("993");
@@ -64,7 +64,11 @@ SettingMailAccountsWidget::SettingMailAccountsWidget(QWidget *parent)
     m_portInput->setValidator(portValidation);
     portLyt->addWidget(m_portText);
     portLyt->addWidget(m_portInput);
-    mainLyt->addLayout(portLyt);
+    QHBoxLayout *serverPortLyt = new QHBoxLayout();
+    serverPortLyt->setSpacing(10);
+    serverPortLyt->addLayout(serverLyt, 3);
+    serverPortLyt->addLayout(portLyt, 2);
+    mainLyt->addLayout(serverPortLyt);
     m_feedback=new QLabel;m_feedback->setObjectName("accountFeedback");m_feedback->setProperty("role","muted");
     m_feedback->setWordWrap(true);m_feedback->hide();mainLyt->addWidget(m_feedback);
     QHBoxLayout *btnsLyt = new QHBoxLayout();
@@ -72,9 +76,10 @@ SettingMailAccountsWidget::SettingMailAccountsWidget(QWidget *parent)
     m_saveBtn->setDisabled(true);
     m_linkBtn = new SettingButton("测试连接");m_linkBtn->setObjectName("accountTest");
     m_cancelBtn = new SettingButton("取消");
-    btnsLyt->addWidget(SettingControls::buttonSlot(m_saveBtn));
     btnsLyt->addWidget(SettingControls::buttonSlot(m_linkBtn));
+    btnsLyt->addStretch();
     btnsLyt->addWidget(SettingControls::buttonSlot(m_cancelBtn));
+    btnsLyt->addWidget(SettingControls::buttonSlot(m_saveBtn));
     mainLyt->addLayout(btnsLyt);
 
 
