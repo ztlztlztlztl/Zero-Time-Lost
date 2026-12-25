@@ -513,7 +513,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 搜备案定位云端集成，搜迁移定位数据维护。② 无匹配后清空恢复全部页，输入不丢失。
 
-- [ ] Step 7.3: 设置控件（Q32）
+- [x] Step 7.3: 设置控件（Q32）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`.set-scroll .set-sec / .set-row / .box > .bar`
   - **目标文件**　`desktop/setting/settingcontrols.cpp`
   - **实现指南**　T1–T3、T5。统一标签宽度、按钮焦点框和下拉控件边界。窄数值框与操作按钮按内容对齐，保留键盘操作。保留 SettingControls 现有工厂、键盘顺序和信号。

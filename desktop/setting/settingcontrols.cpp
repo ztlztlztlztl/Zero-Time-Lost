@@ -7,9 +7,12 @@ namespace {
 QString themeStyle(const QColor &accent) {
     return UiPalette::style(UiStyle::sheet + QString(R"qss(
 QLabel[role="settingTitle"] { color:#E5EEF2; font-size:24px; font-weight:600; padding:8px 0 10px; border:0; }
-QLabel[role="settingLabel"] { color:#9FB6C3; font-size:15px; padding:4px 8px; border:0; }
+QLabel[role="settingLabel"] { color:#9ba3b0; font-size:13px; padding:4px 0; border:0; }
 QPushButton[listAction="true"] { padding:7px 18px; }
 QPushButton#popupClose { padding:5px 8px; }
+QComboBox { background:#13161b; border:1px solid #343c4a; border-radius:6px; padding:7px 28px 7px 11px; }
+QComboBox:focus { border:1px solid %1; }
+QComboBox QAbstractItemView { background:#20252e; border:1px solid #343c4a; selection-background-color:#343c4a; outline:0; }
 QListWidget { background:#142936; alternate-background-color:#18313F; border:1px solid #304B5B; border-radius:5px; padding:0; outline:0; }
 QListWidget::item { color:#E5EEF2; border:1px solid transparent; padding:0 13px; margin:0; height:48px; }
 QListWidget::item:hover { border:1px solid %1; background:#1B3645; }
@@ -49,7 +52,7 @@ void SettingButton::paintEvent(QPaintEvent *event) {
     }
     if(!hasFocus()||!isEnabled())return;
     painter.setBrush(Qt::NoBrush);painter.setPen(QPen(accent,1));
-    painter.drawRoundedRect(rect().adjusted(2,2,-3,-3),3,3);
+    painter.drawRoundedRect(rect().adjusted(1,1,-2,-2),6,6);
 }
 void SettingsListWidget::mousePressEvent(QMouseEvent *event){
     toggleCandidate=QPersistentModelIndex();pressPosition=event->position().toPoint();
@@ -99,7 +102,7 @@ QWidget *SettingControls::buttonSlot(QPushButton *button,bool listAction){
     // Keep each action in its existing layout cell, with padding chosen for its role.
     button->setProperty("listAction",listAction);
     button->setSizePolicy(QSizePolicy::Fixed,QSizePolicy::Fixed);
-    layout->addStretch();layout->addWidget(button);layout->addStretch();return slot;
+    layout->addStretch();layout->addWidget(button);return slot;
 }
 QFormLayout *SettingControls::form(QWidget *widget){
     auto layout=new QFormLayout(widget);layout->setContentsMargins(0,0,0,0);
@@ -108,7 +111,7 @@ QFormLayout *SettingControls::form(QWidget *widget){
     layout->setLabelAlignment(Qt::AlignLeft|Qt::AlignVCenter);return layout;
 }
 QLabel *SettingControls::label(const QString &text){
-    auto result=new QLabel(text);result->setProperty("role","settingLabel");result->setFixedWidth(220);return result;
+    auto result=new QLabel(text);result->setProperty("role","settingLabel");result->setFixedWidth(160);return result;
 }
 QDialog *SettingControls::popup(QWidget *owner,const QString &title,const QString &name){
     auto dialog=new QDialog(owner,Qt::Tool|Qt::FramelessWindowHint);dialog->setObjectName(name);dialog->setWindowTitle(title);
