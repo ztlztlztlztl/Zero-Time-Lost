@@ -186,7 +186,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　M · 六页静态检查，退出码为 0。
   - **人工验收标准**　① 前导零可输入。② 提交中按钮禁用。
 
-- [ ] Step 3.2: 今日头图（M04）
+- [x] Step 3.2: 今日头图（M04）
   - **HTML Demo 参考**　[report/miniprogram.html](../report/miniprogram.html)　`#hero .hero-card / .hero-clock / #mpWeatherVal`
   - **目标文件**　`miniprogram/pages/home/index.wxml`、`miniprogram/pages/home/index.wxss`
   - **实现指南**　T2、T4、T5。左排公历、星期、农历和 44px 时钟，右侧展示设置中的城市、天气、温度和风力，不提供切换。下沿浅蓝双浪和暖阳，缺少风况或农历时隐藏对应文字，保留缓存提示。保留 loadData、缓存状态和原时间来源。 前置 A。

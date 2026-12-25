@@ -1,9 +1,117 @@
+.hero-card {
+  position: relative;
+  overflow: hidden;
+  padding: 32rpx 32rpx 104rpx;
+  border: 1px solid #dde8f4;
+  border-radius: 32rpx;
+  background: linear-gradient(165deg, #ffffff 35%, #eef6fd 100%);
+  box-shadow: 0 8rpx 32rpx rgba(59, 142, 208, 0.08);
+}
+.hero-top {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20rpx;
+}
+.hero-main {
+  flex: 1 0 270rpx;
+}
+.hero-date {
+  color: #5b6473;
+  font-size: 24rpx;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
 .hero-time {
-  font-size: 48px;
-  font-weight: 400;
-  color: var(--text);
-  line-height: 1.2;
-  margin-top: 8px;
+  margin-top: 6rpx;
+  color: #181d26;
+  font-family: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  font-size: 88rpx;
+  font-weight: 300;
+  line-height: 1.08;
+  letter-spacing: 2rpx;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.hero-weather {
+  box-sizing: border-box;
+  flex: 0 1 44%;
+  min-width: 0;
+  max-width: 44%;
+  padding: 12rpx 20rpx;
+  border: 1px solid rgba(59, 142, 208, 0.22);
+  border-radius: 24rpx;
+  background: rgba(255, 255, 255, 0.82);
+  text-align: right;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+.hero-city {
+  color: #181d26;
+  font-size: 26rpx;
+  font-weight: 600;
+}
+.hero-weather-value {
+  margin-top: 4rpx;
+  color: #3b8ed0;
+  font-size: 23rpx;
+  font-weight: 500;
+}
+.hero-cache {
+  margin-top: 4rpx;
+  color: #939ca9;
+  font-size: 23rpx;
+}
+.hero-scenery {
+  position: absolute;
+  z-index: 1;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 112rpx;
+  overflow: hidden;
+  pointer-events: none;
+}
+.hero-sun {
+  position: absolute;
+  top: 26rpx;
+  left: 78rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44rpx;
+  height: 44rpx;
+  border-radius: 50%;
+  background: rgba(223, 169, 110, 0.32);
+}
+.hero-sun-core {
+  width: 26rpx;
+  height: 26rpx;
+  border-radius: 50%;
+  background: rgba(223, 169, 110, 0.65);
+}
+.hero-wave {
+  position: absolute;
+  left: -10%;
+  width: 120%;
+  height: 120rpx;
+  border-top: 1px solid;
+  border-radius: 50% 50% 0 0;
+}
+.hero-wave-back {
+  top: 62rpx;
+  border-color: rgba(98, 172, 230, 0.55);
+  background: rgba(98, 172, 230, 0.12);
+  transform: rotate(-2deg);
+}
+.hero-wave-front {
+  top: 80rpx;
+  border-color: rgba(59, 142, 208, 0.45);
+  background: rgba(98, 172, 230, 0.16);
+  transform: rotate(2deg);
 }
 .ddl-row {
   display: flex;

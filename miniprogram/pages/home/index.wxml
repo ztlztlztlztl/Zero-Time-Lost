@@ -1,15 +1,20 @@
 <view class="page">
-  <view class="card">
-    <view class="row">
-      <view>
-        <view class="muted">{{dateText}}</view>
+  <view class="card hero-card">
+    <view class="hero-top">
+      <view class="hero-main">
+        <view class="hero-date">{{dateText}}</view>
         <view class="hero-time">{{timeText}}</view>
       </view>
-      <view style="text-align:right;" wx:if="{{weather.text || weather.city || weather.hasTemp}}">
-        <view class="muted">{{weather.city}}</view>
-        <view wx:if="{{weather.hasTemp}}" style="font-size:24px;font-weight:300;">{{weather.temp}}°</view>
-        <view class="faint">{{weather.text}}<text wx:if="{{weather.cached}}">（缓存）</text></view>
+      <view class="hero-weather" wx:if="{{weather.text || weather.city || weather.hasTemp}}">
+        <view class="hero-city">{{weather.city}}</view>
+        <view class="hero-weather-value">{{weather.text}}<text wx:if="{{weather.hasTemp}}"> {{weather.temp}}°C</text></view>
+        <view class="hero-cache" wx:if="{{weather.cached}}">（缓存）</view>
       </view>
+    </view>
+    <view class="hero-scenery" aria-hidden="true">
+      <view class="hero-sun"><view class="hero-sun-core"></view></view>
+      <view class="hero-wave hero-wave-back"></view>
+      <view class="hero-wave hero-wave-front"></view>
     </view>
   </view>
 
