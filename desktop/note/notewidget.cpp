@@ -181,7 +181,9 @@ void NoteWidget::relayout(){
     // Occupancy lets subsequent small cards fill the large card's right side.
     constexpr int preferred=200,gap=16;const int width=qMax(1,scroll->viewport()->width());
     const int columns=qMax(1,(width+gap)/(preferred+gap));const int cell=qMax(1,(width-gap*(columns-1))/columns);
-    const int rowHeight=activeTab==0?qMax(NoteStyle::paperCardMinHeight,cell):cell;
+    int rowHeight=cell;
+    if(activeTab==0)rowHeight=qMax(NoteStyle::paperCardMinHeight,cell);
+    if(activeTab==1)rowHeight=qMax(72,cell);
     QSet<quint64> occupied;auto key=[](int r,int c){return (quint64(r)<<32)|quint32(c);};
     int cursor=0,bottom=0,count=0;
     for(auto card:ordered){

@@ -8,9 +8,18 @@ namespace {
 // Plain text summaries wrap to a fixed number of lines and elide the last one.
 class SummaryLabel:public QLabel {
 public:
-    SummaryLabel(int lines,int pixels,const QColor &color):lines(lines){
-        QFont face("DengXian");face.setPixelSize(pixels);setFont(face);
-        setStyleSheet(QString("color:%1;background:transparent;font-family:'DengXian';font-size:%2px;").arg(color.name()).arg(pixels));
+    enum TextStyle { Summary, Monospace };
+    SummaryLabel(int lines,int pixels,const QColor &color,TextStyle textStyle=Summary):lines(lines),textStyle(textStyle){
+        const QStringList families=textStyle==Monospace
+            ? QStringList{"Cascadia Code","JetBrains Mono","Consolas","monospace"}
+            : QStringList{"DengXian"};
+        QFont face;
+        face.setFamilies(families);
+        if(textStyle==Monospace)face.setStyleHint(QFont::Monospace);
+        face.setPixelSize(pixels);
+        setFont(face);
+        setStyleSheet(QString("color:%1;background:transparent;font-size:%2px;font-family:'%3';")
+            .arg(color.name()).arg(pixels).arg(families.join("','")));
         setTextFormat(Qt::PlainText);setAttribute(Qt::WA_TransparentForMouseEvents);
         setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Fixed);
         setFixedHeight(QFontMetrics(face).lineSpacing()*lines);
@@ -18,6 +27,13 @@ public:
 protected:
     void paintEvent(QPaintEvent *) override {
         QPainter painter(this);painter.setPen(palette().color(QPalette::WindowText));
+        if(textStyle==Monospace){
+            auto target=textForLayout();
+            target.replace(QChar::LineSeparator,' ').replace(QChar::ParagraphSeparator,' ').replace('\r',' ');
+            const auto visible=fontMetrics().elidedText(target,Qt::ElideRight,width());
+            painter.drawText(rect(),Qt::AlignLeft|Qt::AlignVCenter|Qt::TextSingleLine,visible);
+            return;
+        }
         QTextLayout text(textForLayout(),font());QTextOption option;option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);text.setTextOption(option);
         text.beginLayout();
         for(int i=0;i<lines;++i){
@@ -34,6 +50,7 @@ protected:
 private:
     QString textForLayout() const {auto value=QLabel::text();return value.replace('\n',QChar::LineSeparator);}
     int lines;
+    TextStyle textStyle;
 };
 class LockMark:public QWidget {
 public:
@@ -52,6 +69,14 @@ public:
         setFlat(true);setStyleSheet("QPushButton { background:transparent; border:0; padding:0; }");
     }
 protected:
+    void keyPressEvent(QKeyEvent *event) override {
+        if(event->key()==Qt::Key_Return||event->key()==Qt::Key_Enter){
+            event->accept();
+            click();
+            return;
+        }
+        QPushButton::keyPressEvent(event);
+    }
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);p.setRenderHint(QPainter::Antialiasing);
         const bool hot=underMouse()||hasFocus();
@@ -150,12 +175,14 @@ NoteCard::NoteCard(const QJsonObject &e,NoteDepartment *department,QWidget *pare
     const bool paper=kind==2;
     setObjectName("noteCard");setProperty("noteId",id());setProperty("selected",false);setFocusPolicy(Qt::StrongFocus);setAttribute(Qt::WA_StyledBackground,true);
     if(paper)setProperty("paperCard",true);
-    layout=new QVBoxLayout(this);layout->setContentsMargins(16,paper?16:14,16,paper?16:14);layout->setSpacing(0);
-    small=new QWidget;small->setObjectName("noteCardSummary");auto content=new QVBoxLayout(small);content->setContentsMargins(0,0,0,0);content->setSpacing(paper?8:7);
-    heading=new SummaryLabel(paper?1:2,16,UiPalette::color("#d5dcda"));heading->setObjectName("noteCardTitle");
-    if(kind==1){
+    const bool bookmark=kind==1;
+    const int verticalPadding=paper||bookmark?16:14;
+    layout=new QVBoxLayout(this);layout->setContentsMargins(16,verticalPadding,16,verticalPadding);layout->setSpacing(0);
+    small=new QWidget;small->setObjectName("noteCardSummary");auto content=new QVBoxLayout(small);content->setContentsMargins(0,0,0,0);content->setSpacing(paper||bookmark?8:7);
+    heading=new SummaryLabel(paper||bookmark?1:2,16,UiPalette::color("#d5dcda"));heading->setObjectName("noteCardTitle");
+    if(bookmark){
         auto top=new QHBoxLayout;top->setContentsMargins(0,0,0,0);top->setSpacing(4);
-        top->addWidget(heading,1,Qt::AlignTop);
+        top->addWidget(heading,1,Qt::AlignVCenter);
         auto locate=new BookmarkIconButton(BookmarkIconButton::Locate),edit=new BookmarkIconButton(BookmarkIconButton::Edit);
         locate->setObjectName("noteBookmarkLocate");edit->setObjectName("noteBookmarkEdit");
         locate->setToolTip("在资源管理器中定位文件");locate->setAccessibleName("定位文件");
@@ -165,8 +192,10 @@ NoteCard::NoteCard(const QJsonObject &e,NoteDepartment *department,QWidget *pare
         connect(locate,&QPushButton::clicked,this,[this]{emit locateRequested(this);});
         connect(edit,&QPushButton::clicked,this,[this]{emit selected(this,false);emit expansionRequested(this);});
     }else content->addWidget(heading);
+    preview=new SummaryLabel(paper?2:1,bookmark?12:14,UiPalette::color("#929a9f"),bookmark?SummaryLabel::Monospace:SummaryLabel::Summary);
+    preview->setObjectName("noteCardPreview");
+    content->addWidget(preview);
     type=new SummaryLabel(1,12,UiPalette::color("#789183"));type->setObjectName("noteCardType");content->addWidget(type);
-    preview=new SummaryLabel(paper?2:1,14,UiPalette::color("#929a9f"));preview->setObjectName("noteCardPreview");content->addWidget(preview);
     content->addStretch();
     meta=new SummaryLabel(1,12,UiPalette::color("#789183"));meta->setObjectName("noteCardTags");
     if(paper){
@@ -203,8 +232,7 @@ void NoteCard::updateRecord(const QJsonObject &e){
     }else if(kind==1){
         const auto target=e["target"].toString(),targetType=e["targetType"].toString();
         type->setText(targetType=="website"?"网站":targetType=="folder"?"文件夹":"文件");
-        preview->setText(targetType=="website"?QUrl(target).host():QFileInfo(QDir::fromNativeSeparators(target)).fileName());
-        if(preview->text().isEmpty())preview->setText(QDir::toNativeSeparators(target));
+        preview->setText(target);
         preview->setToolTip(target);small->setToolTip(target+"\n（双击打开）");
     }else{preview->clear();meta->clear();}
 }

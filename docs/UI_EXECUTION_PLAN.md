@@ -432,7 +432,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 新建纸条的创建与修改时间一致。② 修改测试纸条后重开，时间与保存结果相符。
 
-- [ ] Step 6.3: 书签磁贴（Q23）
+- [x] Step 6.3: 书签磁贴（Q23）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`notesPage() · nt===1 / 编辑 · openNote()`
   - **目标文件**　`desktop/note/notecard.cpp`、`desktop/note/notewidget.cpp`
   - **实现指南**　T3–T5。标题与独立编辑笔头并列，下方等宽目标单行省略，保留原定位操作。笔头单独命中，保留原目标打开与编辑槽。
