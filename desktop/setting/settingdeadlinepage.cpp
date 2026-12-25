@@ -11,7 +11,12 @@ SettingDeadlinePage::SettingDeadlinePage(QWidget *parent,bool noteScope):QWidget
     for(const auto &item:ZTL::Setting::deadlinePage::remindTime)advance->addItem(item.first,item.second);
     form->addRow(SettingControls::label("默认提前提醒"),advance);layout->addWidget(fields);fields->setVisible(!noteScope);
     layout->addWidget(SettingControls::label(noteScope?"Note 常用标签":"Calendar 常用标签"));
-    tags=new SettingsListWidget;tags->setObjectName(noteScope?"noteTags":"commonTags");SettingControls::configureList(tags);tags->setDragDropMode(QAbstractItemView::InternalMove);tags->setDefaultDropAction(Qt::MoveAction);layout->addWidget(tags);
+    tags=new SettingsListWidget;tags->setObjectName(noteScope?"noteTags":"commonTags");SettingControls::configureList(tags);
+    tags->setViewMode(QListView::IconMode);tags->setFlow(QListView::LeftToRight);tags->setWrapping(true);tags->setResizeMode(QListView::Adjust);tags->setMovement(QListView::Snap);tags->setSpacing(6);
+    tags->setStyleSheet(noteScope
+        ? "QListWidget#noteTags { background: transparent; border: 0; } QListWidget#noteTags::item { color: #92c47b; background: rgba(146,196,123,36); border: 1px solid rgba(146,196,123,107); border-radius: 12px; padding: 2px 9px; } QListWidget#noteTags::item:selected { background: #92c47b; color: #10161c; } QListWidget#noteTags::item:hover:!selected { background: rgba(146,196,123,60); }"
+        : "QListWidget#commonTags { background: transparent; border: 0; } QListWidget#commonTags::item { color: #dc87aa; background: rgba(220,135,170,36); border: 1px solid rgba(220,135,170,107); border-radius: 12px; padding: 2px 9px; } QListWidget#commonTags::item:selected { background: #dc87aa; color: #10161c; } QListWidget#commonTags::item:hover:!selected { background: rgba(220,135,170,60); }");
+    tags->setDragDropMode(QAbstractItemView::InternalMove);tags->setDefaultDropAction(Qt::MoveAction);layout->addWidget(tags);
     auto controls=new QHBoxLayout;
     for(const auto &name:{"修改","删除","上移","下移","添加"}){
         auto button=new SettingButton(name);button->setObjectName("tag"+QString(name));controls->addWidget(SettingControls::buttonSlot(button,true));

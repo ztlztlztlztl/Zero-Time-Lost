@@ -567,7 +567,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **补充意见**　7.8 可以先核对 `MainWindow` 的托盘显示和点击后进入 Calendar 的路径。现有 `DDLDepartment::reminder` 只发送拼接后的标题文本，后台窗口还会改为通用提示。单事件排版、后台显示和双渠道验收使用 7.7 后续联调的真实载荷，现阶段缺少载荷时记录待验并继续 7.9。
   - **核对结果**　Desktop Release 增量编译通过。已静态核对现有托盘通知及点击进入 Calendar 的路径，槽仅接收拼接文本，后台使用通用提示。结构化标题、截止时间、提前量及双渠道行为待 Step 7.7 的后续联调验证，本项保留未勾选。
 
-- [ ] Step 7.9: 常用标签控件（Q37）
+- [x] Step 7.9: 常用标签控件（Q37）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`settingCards() · tagbox() / manage()`
   - **目标文件**　`desktop/setting/settingdeadlinepage.cpp`
   - **实现指南**　T1–T3、T5。共用标签列表改紧凑 Chip 排列，按模块着色。选中项保持修改、删除、上下移入口。保留标签 ID、原顺序和移动信号。
