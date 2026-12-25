@@ -588,7 +588,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 逐段切换，标题与卡片组匹配。② 返回时未提交输入仍在。
 
-- [ ] Step 7.12: 连接表单（Q40）
+- [x] Step 7.12: 连接表单（Q40）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`settingCards() · 个人云连接 / #token · wizard()`
   - **目标文件**　`desktop/setting/cloudsettings.cpp`
   - **实现指南**　T1–T3、T5。配置向导与测试并应用分级，地址和短端口同行。令牌用遮罩徽章，证书选择与清除分开。保留测试并应用、证书选择和导入校验。

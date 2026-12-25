@@ -210,7 +210,6 @@ CloudSettings::CloudSettings(QWidget *parent) : QWidget(parent) {
     QSettings settings;
     auto setup = new SettingButton("客户端配置向导");
     setup->setObjectName("openSetupWizard");
-    form->addRow(setup);
     connect(setup, &QPushButton::clicked, CloudConnection::instance(), &CloudConnection::setupRequested);
     auto enabled = new QCheckBox("启用个人云端");
     enabled->setObjectName("cloudEnabled");
@@ -219,25 +218,33 @@ CloudSettings::CloudSettings(QWidget *parent) : QWidget(parent) {
     auto host = new QLineEdit(settings.value("cloud/host").toString());
     host->setObjectName("cloudHost");
     host->setPlaceholderText("服务器 IP 或域名");
-    form->addRow(SettingControls::label("云端地址"), host);
     auto port = new NoWheelSpinBox;
     port->setRange(1, 65535);
     port->setValue(settings.value("cloud/port", 443).toInt());
-    form->addRow(SettingControls::label("HTTPS 端口"), port);
+    port->setMaximumWidth(110);
+    auto addressRow = new QHBoxLayout;
+    addressRow->setSpacing(10);
+    addressRow->addWidget(host, 1);
+    addressRow->addWidget(SettingControls::label("HTTPS 端口"));
+    addressRow->addWidget(port);
+    form->addRow(SettingControls::label("云端地址"), addressRow);
     auto token = new QLineEdit;
     token->setEchoMode(QLineEdit::Password);
     token->setPlaceholderText("留空保留已保存令牌");
-    form->addRow(SettingControls::label("访问令牌"), token);
     auto tokenState = new QLabel;
-    tokenState->setProperty("role", "muted");
+    tokenState->setStyleSheet("QLabel { background:rgba(148,136,220,36); color:#9488dc; border-radius:10px; padding:2px 9px; }");
+    auto tokenRow = new QHBoxLayout;
+    tokenRow->setSpacing(10);
+    tokenRow->addWidget(tokenState);
+    tokenRow->addWidget(token, 1);
+    form->addRow(SettingControls::label("访问令牌"), tokenRow);
     auto refreshTokenState = [tokenState] {
         try {
             const auto saved = CloudProfile::current().token;
-            tokenState->setText(saved.isEmpty() ? "未保存访问令牌" : "已保存访问令牌（***" + saved.right(4) + "）");
+            tokenState->setText(saved.isEmpty() ? "未保存访问令牌" : "已保存 · ••••••••");
         } catch (...) { tokenState->setText("已保存的访问令牌无法读取，请重新填写"); }
     };
     refreshTokenState();
-    form->addRow(tokenState);
     auto ca = new QLineEdit(settings.value("cloud/ca").toString());
     ca->setReadOnly(true);
     ca->setPlaceholderText("公有证书（如 Let's Encrypt）保持留空；私有证书可选择");
@@ -245,6 +252,7 @@ CloudSettings::CloudSettings(QWidget *parent) : QWidget(parent) {
     auto caBtns = new QHBoxLayout;
     auto choose = new SettingButton("选择证书");
     auto clearCa = new SettingButton("清除证书（使用公有证书）");
+    clearCa->setStyleSheet("QPushButton { background:transparent; border:0; color:#9ba3b0; } QPushButton:hover { color:#edf0f5; }");
     caBtns->addWidget(choose);
     caBtns->addWidget(clearCa);
     caBtns->addStretch();
@@ -262,7 +270,13 @@ CloudSettings::CloudSettings(QWidget *parent) : QWidget(parent) {
     form->addRow(status);
     auto test = new SettingButton("测试并应用");
     test->setObjectName("cloudTestApply");
-    form->addRow(test);
+    test->setStyleSheet("QPushButton { background:#9488dc; color:#10161c; border:0; border-radius:6px; padding:7px 11px; font-weight:600; } QPushButton:disabled { background:#343c4a; color:#9ba3b0; }");
+    auto connectionActions = new QHBoxLayout;
+    connectionActions->setSpacing(10);
+    connectionActions->addWidget(test);
+    connectionActions->addWidget(setup);
+    connectionActions->addStretch();
+    form->addRow(connectionActions);
     auto attempt = QSharedPointer<quint64>::create(0);
     auto invalidateTest = [test, attempt] {
         ++*attempt;
