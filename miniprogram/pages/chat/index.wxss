@@ -74,11 +74,28 @@
   flex-shrink: 0;
 }
 .chat-composer {
+  display: flex;
+  gap: 8px;
   flex-shrink: 0;
-  align-items: flex-end;
+  align-items: center;
+  padding: 10px;
+  border: 1px solid #d3d9e4;
+  border-radius: 14px;
+  background: #fff;
+  z-index: 4;
+  box-sizing: border-box;
 }
 .chat-composer .input {
-  flex: 1 1 160px;
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+}
+.chat-composer .send-button {
+  flex: 0 0 auto;
   width: auto;
   min-width: 0;
+  margin: 0;
+  white-space: nowrap;
 }

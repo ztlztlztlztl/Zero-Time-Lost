@@ -41,6 +41,6 @@
 
   <view class="row chat-composer">
     <input class="input" value="{{inputText}}" bindinput="onInput" confirm-type="send" bindconfirm="onSend" placeholder="输入指令…" />
-    <button class="btn btn-accent" loading="{{busy}}" disabled="{{busy}}" bindtap="onSend">发送</button>
+    <button class="btn btn-accent send-button" loading="{{busy}}" disabled="{{busy}}" bindtap="onSend">发送</button>
   </view>
 </view>

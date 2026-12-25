@@ -291,7 +291,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　M · 六页静态检查，退出码为 0。
   - **人工验收标准**　① 点击示例不直接提交，帮助回复可读。② 与桌面同日简报四行一致且不重复。
 
-- [ ] Step 3.17: Chat 输入条（M21）
+- [x] Step 3.17: Chat 输入条（M21）
   - **HTML Demo 参考**　[report/miniprogram.html](../report/miniprogram.html)　`chatPage() · .dock / #msg`
   - **目标文件**　`miniprogram/pages/chat/index.wxml`、`miniprogram/pages/chat/index.wxss`
   - **实现指南**　T1–T3、T5。输入框占剩余宽度，发送按钮按文字收窄。底边留安全区，忙碌态保留输入内容。保留 onInput 和 onSend 的 bindconfirm、bindtap。
