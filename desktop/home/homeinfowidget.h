@@ -21,7 +21,7 @@ protected:
     void showEvent(QShowEvent *event) override;
     void hideEvent(QHideEvent *event) override;
 private:
-    QLabel *date,*clock,*labels,*intervals;
+    QLabel *date,*clock,*clockSec,*labels,*intervals;
     QTimer *timer;
     QDate displayedDay;
     QList<TaskOccurrence> calendarItems;

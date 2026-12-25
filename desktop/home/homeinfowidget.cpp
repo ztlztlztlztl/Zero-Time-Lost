@@ -1,6 +1,7 @@
 #include "uipalette.h"
 #include "homeinfowidget.h"
 #include "homepalette.h"
+#include "../deadline/calendaralmanac.h"
 #include <QtWidgets>
 
 namespace {
@@ -23,10 +24,13 @@ protected:
 HomeInfoWidget::HomeInfoWidget(QWidget *parent):QWidget(parent){
     setObjectName("homeTimeGroup");setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);
     auto layout=new QVBoxLayout(this);layout->setContentsMargins(0,0,0,0);layout->setSpacing(12);
+    auto chip=new QLabel("Home");chip->setObjectName("homeChip");chip->setAlignment(Qt::AlignCenter);chip->setStyleSheet(UiPalette::style("color:#b9c2cf;background:rgba(21,25,31,.64);border:1px solid rgba(255,255,255,.08);border-radius:99px;padding:7px 14px;font:12px 'Microsoft YaHei UI';"));layout->addWidget(chip,0,Qt::AlignLeft);
     date=new QLabel;date->setObjectName("homeDate");date->setAlignment(Qt::AlignCenter);date->setStyleSheet(UiPalette::style("color:#8c939d;background:transparent;font:18px 'Microsoft YaHei UI';"));layout->addWidget(date);
     labels=new QLabel;labels->setObjectName("homeCalendarLabels");intervals=new QLabel;intervals->setObjectName("homeCurrentIntervals");
     for(auto row:{labels,intervals}){row->setAlignment(Qt::AlignCenter);row->setWordWrap(true);row->setTextFormat(Qt::PlainText);row->setStyleSheet(UiPalette::style("color:#c7cbd2;background:transparent;font:15px 'Microsoft YaHei UI';"));layout->addWidget(row);row->hide();}
-    clock=new ClockLabel;clock->setObjectName("homeClock");clock->setStyleSheet(UiPalette::style("font-family:'Bahnschrift';font-weight:300;"));clock->setMinimumWidth(0);clock->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Fixed);clock->setAlignment(Qt::AlignCenter);clock->setTextFormat(Qt::PlainText);layout->addWidget(clock);
+    auto clockRow=new QHBoxLayout;clockRow->setContentsMargins(0,0,0,0);clockRow->setSpacing(8);
+    clock=new ClockLabel;clock->setObjectName("homeClock");clock->setStyleSheet(UiPalette::style("font-family:'Bahnschrift';font-weight:300;"));clock->setMinimumWidth(0);clock->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);clock->setAlignment(Qt::AlignRight|Qt::AlignVCenter);clock->setTextFormat(Qt::PlainText);clockRow->addWidget(clock,1);
+    clockSec=new QLabel;clockSec->setObjectName("homeClockSeconds");clockSec->setStyleSheet(UiPalette::style("color:#9ba3b0;background:transparent;font:20px 'Bahnschrift';font-weight:300;"));clockSec->setAlignment(Qt::AlignLeft|Qt::AlignVCenter);clockRow->addWidget(clockSec,0);layout->addLayout(clockRow);
     for(auto row:{labels,intervals}){row->setMaximumHeight(58);row->setTextInteractionFlags(Qt::LinksAccessibleByMouse|Qt::LinksAccessibleByKeyboard);connect(row,&QLabel::linkActivated,this,[this](const QString &link){
         if(link.startsWith("item/")){const int index=link.mid(5).toInt();if(index>=0&&index<calendarItems.size()){const auto o=calendarItems[index];emit itemRequested(o.identity(),o.date());}return;}
         const bool wantLabels=link=="labels";QDialog dialog(this);dialog.setWindowTitle(wantLabels?"今日全天标签":"正在进行的事务");auto layout=new QVBoxLayout(&dialog);auto list=new QListWidget;layout->addWidget(list);QList<TaskOccurrence> choices;
@@ -39,7 +43,9 @@ HomeInfoWidget::HomeInfoWidget(QWidget *parent):QWidget(parent){
 void HomeInfoWidget::refreshDateTime(const QDateTime &now){
     emit localTimeChanged(now.time());
     const auto value=now.toString("HH:mm");if(clock->text()!=value){clock->setText(value);clock->setAccessibleName("当前时间 "+value);}
-    date->setText(QLocale(QLocale::English).toString(now.date(),"yyyy.MM.dd  dddd"));
+    clockSec->setText(now.toString("ss"));
+    const auto lunar=CalendarAlmanac::instance()->dayInfo(now.date());
+    date->setText(QString("%1   %2   农历%3%4").arg(now.toString("yyyy.MM.dd"),QLocale(QLocale::Chinese).toString(now.date(),"dddd"),lunar.lunarMonth,lunar.lunarDay));
     if(displayedDay!=now.date()){displayedDay=now.date();emit dayChanged();}
 }
 void HomeInfoWidget::setFlowTime(qreal seconds){static_cast<ClockLabel*>(clock)->flowTime=seconds;clock->update();}
@@ -47,6 +53,7 @@ void HomeInfoWidget::resizeEvent(QResizeEvent *event){
     QWidget::resizeEvent(event);QFont font("Bahnschrift");font.setWeight(QFont::Light);font.setPixelSize(qBound(80,qRound(width()*.14),156));clock->setFont(font);
     clock->setStyleSheet(QString("background:transparent;font-family:'Bahnschrift';font-size:%1px;font-weight:300;").arg(font.pixelSize()));
     clock->setFixedHeight(QFontMetrics(font).height()+12);
+    QFont secondsFont("Bahnschrift");secondsFont.setWeight(QFont::Light);secondsFont.setPixelSize(qBound(16,font.pixelSize()/4,20));clockSec->setFont(secondsFont);
 }
 void HomeInfoWidget::showEvent(QShowEvent *event){QWidget::showEvent(event);refreshDateTime();timer->start();}
 void HomeInfoWidget::hideEvent(QHideEvent *event){QWidget::hideEvent(event);timer->stop();}

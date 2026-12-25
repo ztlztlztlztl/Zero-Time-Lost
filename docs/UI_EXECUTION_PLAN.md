@@ -307,7 +307,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 对照晴昼、雨夜，日月位置和遮挡正确。② 午夜缩窗不压天气，时钟下无测试开关。
 
-- [ ] Step 4.2: 首页时钟（Q06）
+- [x] Step 4.2: 首页时钟（Q06）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`.home-chip / .hero-stage .date-line / #clockMain / #clockSec`
   - **目标文件**　`desktop/home/homeinfowidget.cpp`
   - **实现指南**　T2、T4、T5。左上胶囊只写 Home。公历、星期和农历置于时钟上方，秒靠右，按窗口高度切换 T2 字号。保留定时刷新和原日程提示，不新增计时器。
@@ -634,4 +634,5 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **实现指南**　T1–T3、T5。托盘和自启动用灰蓝开关行。目录、完整备份、恢复和统计独立成组。保留托盘、自启、目录、备份及恢复槽。
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 打开目录仍定位原位置。② 取消恢复不更改文件。
+
 
