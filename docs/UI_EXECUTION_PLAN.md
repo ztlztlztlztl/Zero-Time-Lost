@@ -193,9 +193,9 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　M · 六页静态检查，退出码为 0。
   - **人工验收标准**　① 长城市名与风力不覆盖时钟。② 桌面更改城市后重新加载显示新城市。
 
-- [ ] Step 3.3: 今日待办（M05）
+- [x] Step 3.3: 今日待办（M05）
   - **HTML Demo 参考**　[report/miniprogram.html](../report/miniprogram.html)　`homePage() · 往日逾期 / 今日待办 / .entry`
-  - **目标文件**　`miniprogram/pages/home/index.wxml`、`miniprogram/pages/home/index.wxss`
+  - **目标文件**　`miniprogram/pages/home/index.wxml`、`miniprogram/pages/home/index.wxss`、`miniprogram/pages/home/index.js`（经确认扩展，仅本地显示映射）
   - **实现指南**　T1–T3、T5。逾期粉条置于待办卡上方，右侧保留全部日程。区间用时间段，未完成 DDL 才显示完成框。保留 completeDdl、goCalendar 和原 dataset。
   - **自动化检查**　M · 六页静态检查，退出码为 0。
   - **人工验收标准**　① 点逾期条进入日历。② 勾选测试 DDL 后刷新状态正确。

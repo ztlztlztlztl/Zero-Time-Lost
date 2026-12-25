@@ -18,32 +18,27 @@
     </view>
   </view>
 
-  <view class="card-overdue" wx:if="{{overdueCount > 0}}" bindtap="goCalendar">
-    <view class="row">
-      <text style="color:var(--danger);font-weight:600;">⚠ 有 {{overdueCount}} 项已逾期 DDL</text>
-      <text class="faint">前往处理 ›</text>
-    </view>
+  <view class="todo-overdue" wx:if="{{overdueCount > 0}}" bindtap="goCalendar" hover-class="todo-overdue-pressed">
+    <text class="todo-overdue-title">往日逾期 {{overdueCount}} 项 DDL</text>
+    <text class="todo-overdue-action">前往处理 ›</text>
   </view>
 
-  <view class="card-overdue" wx:if="{{agendaError}}">
-    <view>{{agendaError}}</view>
-    <button class="btn btn-sm" bindtap="loadData">重试</button>
+  <view class="todo-error" wx:if="{{agendaError}}">
+    <view class="todo-error-message">{{agendaError}}</view>
+    <button class="btn btn-sm todo-retry" bindtap="loadData">重试</button>
   </view>
 
-  <view class="card">
-    <view class="row" style="margin-bottom:12rpx;">
-      <text style="font-weight:600;">今日待办 ({{todayItems.length}})</text>
-      <text class="faint" bindtap="goCalendar">全部日程 ›</text>
+  <view class="card todo-card">
+    <view class="todo-header">
+      <text class="todo-title">今日待办 ({{todayItems.length}})</text>
+      <text class="todo-all" bindtap="goCalendar" hover-class="todo-all-pressed">全部日程 ›</text>
     </view>
-    <view wx:if="{{todayItems.length === 0 && !agendaError}}" class="muted">今日暂无待办 DDL</view>
-    <view class="ddl-row" wx:for="{{todayItems}}" wx:key="identity">
-      <view class="check-box" data-id="{{item.taskId}}" data-key="{{item.key}}" bindtap="completeDdl">
-        <text wx:if="{{item.done}}">✓</text>
-      </view>
-      <view style="flex:1;">
-        <view>{{item.title}}</view>
-        <view class="faint" wx:if="{{item.dueText}}">截止 {{item.dueText}}</view>
-      </view>
+    <view wx:if="{{todayItems.length === 0 && !agendaError}}" class="todo-empty">今日暂无待办</view>
+    <view class="todo-entry" wx:for="{{todayItems}}" wx:key="identity">
+      <view wx:if="{{item.canComplete}}" class="todo-check" data-id="{{item.taskId}}" data-key="{{item.key}}" bindtap="completeDdl" hover-class="todo-check-pressed"></view>
+      <text wx:else class="todo-kind">{{item.kindText}}</text>
+      <view class="todo-entry-title">{{item.title}}</view>
+      <text class="todo-time" wx:if="{{item.timeText}}">{{item.timeText}}</text>
     </view>
   </view>
 

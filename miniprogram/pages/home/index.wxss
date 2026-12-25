@@ -113,27 +113,128 @@
   background: rgba(98, 172, 230, 0.16);
   transform: rotate(2deg);
 }
-.ddl-row {
+.todo-overdue {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--border);
+  justify-content: space-between;
+  gap: 12rpx;
+  margin-bottom: 24rpx;
+  padding: 24rpx;
+  border: 1px solid #f2c4d6;
+  border-radius: 26rpx;
+  background: #fdf0f5;
+  color: #c9688e;
+  font-size: 26rpx;
 }
-.ddl-row:last-child { border-bottom: 0; }
-.check-box {
-  box-sizing: border-box;
-  width: 44px;
-  height: 44px;
-  border-radius: 8px;
-  border: 1px solid var(--primary);
-  color: var(--primary);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.todo-overdue-title {
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.todo-overdue-action {
   flex-shrink: 0;
+  font-size: 24rpx;
 }
-.ddl-row > view {
+.todo-overdue-pressed {
+  background: #fbe6ef;
+}
+.todo-error {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  margin-bottom: 24rpx;
+  padding: 24rpx;
+  border: 1px solid #e4e8f0;
+  border-radius: 26rpx;
+  background: #fdf0f1;
+  color: #d1535f;
+}
+.todo-error-message {
+  flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.todo-retry {
+  flex-shrink: 0;
+  margin: 0;
+}
+.todo-card {
+  padding: 24rpx;
+  border: 1px solid #e4e8f0;
+  border-radius: 26rpx;
+  background: #ffffff;
+  color: #181d26;
+  font-size: 26rpx;
+  line-height: 1.6;
+}
+.todo-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  margin-bottom: 12rpx;
+}
+.todo-title {
+  min-width: 0;
+  font-size: 28rpx;
+  font-weight: 600;
+}
+.todo-all {
+  flex-shrink: 0;
+  color: #5b6473;
+  font-size: 24rpx;
+}
+.todo-all-pressed {
+  color: #3b8ed0;
+}
+.todo-empty {
+  padding: 68rpx 0;
+  color: #5b6473;
+  text-align: center;
+}
+.todo-entry {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  padding: 22rpx 6rpx;
+  border-bottom: 1px solid #e4e8f0;
+}
+.todo-entry:last-child {
+  border-bottom: 0;
+}
+.todo-check {
+  box-sizing: border-box;
+  flex-shrink: 0;
+  width: 32rpx;
+  height: 32rpx;
+  border: 1px solid #3b8ed0;
+  border-radius: 6rpx;
+  background: #ffffff;
+}
+.todo-check-pressed {
+  background: #edf5fc;
+}
+.todo-kind {
+  flex-shrink: 0;
+  padding: 4rpx 18rpx;
+  border: 1px solid #f2c4d6;
+  border-radius: 99rpx;
+  background: #fdf0f5;
+  color: #c9688e;
+  font-size: 23rpx;
+  line-height: 1.6;
+}
+.todo-entry-title {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+.todo-time {
+  flex-shrink: 0;
+  color: #5b6473;
+  font-family: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  font-size: 24rpx;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }

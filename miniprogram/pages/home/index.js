@@ -57,9 +57,17 @@ Page({
       ]);
       const todayStr = shanghaiDate(new Date());
       const todayItems = (agenda.upcoming || []).filter((item) =>
-        item.date === todayStr).map((it) => Object.assign({}, it, {
-        dueText: it.due ? it.due.slice(11, 16) : ''
-      }));
+        item.date === todayStr).map((it) => {
+        const type = it.type || 'ddl';
+        const dueText = it.due ? it.due.slice(11, 16) : '';
+        const startText = it.start ? it.start.slice(11, 16) : '';
+        return Object.assign({}, it, {
+          dueText,
+          canComplete: type === 'ddl' && !it.done,
+          kindText: type === 'interval' ? '区间' : type === 'label' ? '标记' : it.done ? '已完成' : 'DDL',
+          timeText: type === 'interval' ? [startText, dueText].filter(Boolean).join('–') : dueText
+        });
+      });
       this.setData({
         overdueCount: (agenda.overdue || []).length,
         todayItems,
