@@ -18,6 +18,8 @@ SettingWidget::SettingWidget(QWidget *parent):QWidget(parent){
     nav->setStyleSheet("#settingsSubnav { background:#13161b; border-right:1px solid #262c36; }");
     auto navLayout=new QVBoxLayout(nav);navLayout->setContentsMargins(10,16,10,16);navLayout->setSpacing(4);
     auto navTitle=new QLabel("设置");navTitle->setStyleSheet("font-size:15px;font-weight:600;padding:2px 6px 10px;");navLayout->addWidget(navTitle);
+    auto search=new QLineEdit;search->setObjectName("settingsSearch");search->setPlaceholderText("搜索设置项…");search->setClearButtonEnabled(true);
+    search->setStyleSheet("QLineEdit { padding:7px 11px; border:1px solid #262c36; border-radius:6px; background:#1a1e25; }");navLayout->addWidget(search);
     auto stack=new QStackedWidget;stack->setObjectName("settingsPages");stack->setMinimumWidth(0);
     auto right=new QWidget;right->setMinimumWidth(0);auto rightLayout=new QVBoxLayout(right);rightLayout->setContentsMargins(0,0,0,0);rightLayout->setSpacing(0);
     auto titleBar=new QWidget;auto titleLayout=new QVBoxLayout(titleBar);titleLayout->setContentsMargins(24,0,24,0);
@@ -49,6 +51,36 @@ SettingWidget::SettingWidget(QWidget *parent):QWidget(parent){
         section->addStretch();scroll->setWidget(group);stack->addWidget(scroll);
         connect(button,&QPushButton::clicked,this,[stack,title,names,i]{stack->setCurrentIndex(i);title->setText(names[i]);});
     }
+    auto noResults=new QLabel("没有匹配的设置");noResults->setObjectName("settingsNoResults");noResults->setWordWrap(true);noResults->setStyleSheet("color:#8a929e;font-size:11px;padding:8px;");noResults->hide();navLayout->addWidget(noResults);
+    const QStringList keywords{
+        "天气服务 界面动效 常用城市 高德 城市 动效 天气 Key",
+        "管理邮件轮询 缓存 收件账号 邮件 邮箱 IMAP 账号 轮询 缓存",
+        "提前提醒 常用标签 日历 DDL 企业微信 提醒 标签",
+        "常用标签 密库密码 自动上锁 纸条 密码 备份 秘密 标签",
+        "个人云服务 连接 设备 云端集成 数据维护 配对 小程序 AppID 备案 证书 企微 DeepSeek AI 简报 同步 云端 迁移 冲突 主页",
+        "应用与备份 本机启动 数据目录 备份管理 开机 自启动 目录 托盘 存储 恢复"
+    };
+    connect(search,&QLineEdit::textChanged,this,[=](const QString &text){
+        const auto query=text.trimmed();int first=-1;
+        for(int i=0;i<names.size();++i){
+            const bool match=query.isEmpty()||names[i].contains(query,Qt::CaseInsensitive)||keywords[i].contains(query,Qt::CaseInsensitive);
+            buttons->button(i)->setVisible(match);if(match&&first<0)first=i;
+        }
+        noResults->setVisible(first<0);
+        if(query.isEmpty()||first<0)return;
+        buttons->button(first)->click();
+        if(first==4){
+            QString section="Site";
+            if(query.contains("同步")||query.contains("迁移")||query.contains("冲突")||query.contains("维护"))section="Maintenance";
+            else if(query.contains("连接")||query.contains("设备")||query.contains("配对")||query.contains("证书"))section="Connection";
+            else if(query.contains("小程序")||query.contains("AppID",Qt::CaseInsensitive))section="MiniProgram";
+            else if(query.contains("AI",Qt::CaseInsensitive)||query.contains("DeepSeek",Qt::CaseInsensitive)||query.contains("简报"))section="AI";
+            else if(query.contains("企微"))section="Wecom";
+            auto scroll=qobject_cast<QScrollArea*>(stack->widget(first));
+            auto target=scroll->findChild<QWidget*>("cloudSection"+section);
+            if(target)scroll->ensureWidgetVisible(target,0,0);
+        }
+    });
     navLayout->addStretch();auto version=new QLabel("Z.T.L  v"+QCoreApplication::applicationVersion());version->setStyleSheet("color:#8a929e;border-top:1px solid #262c36;padding:12px 8px;");navLayout->addWidget(version);
     layout->addWidget(nav);layout->addWidget(right,1);buttons->button(0)->click();
 }

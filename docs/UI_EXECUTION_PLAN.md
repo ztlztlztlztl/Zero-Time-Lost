@@ -506,7 +506,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 连续切六页仅显示目标页，选中标记同步。② 切回原页未提交输入仍在，窄窗不截尾。
 
-- [ ] Step 7.2: 设置搜索（SEARCH）
+- [x] Step 7.2: 设置搜索（SEARCH）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`settingsPage() · input[type=search] / #noResults · searchSettings()`
   - **目标文件**　`desktop/setting/settingwidget.cpp`
   - **实现指南**　T3–T5。导航顶部放搜索框，按名称及关键词过滤并定位首个结果。云端子段按关键词定位，无匹配显示提示，清空恢复六项。只过滤本地导航项，复用已挂载页和分段，禁止改配置或触发请求。
