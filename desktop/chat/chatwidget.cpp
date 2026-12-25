@@ -18,6 +18,53 @@
 
 namespace {
 
+QString briefValue(const QJsonValue &value) {
+    if (value.isString())
+        return value.toString().trimmed();
+    if (value.isDouble())
+        return QString::number(value.toDouble(), 'g', 15);
+    if (value.isBool())
+        return value.toBool() ? QStringLiteral("是") : QStringLiteral("否");
+    return {};
+}
+
+QString briefWeatherText(const QJsonValue &value) {
+    if (value.isString())
+        return value.toString().trimmed();
+    if (!value.isObject())
+        return {};
+
+    const auto weather = value.toObject();
+    QStringList parts;
+    const auto city = briefValue(weather.value("city"));
+    const auto condition = briefValue(weather.value("weather"));
+    const auto temperature = briefValue(weather.value("temperature"));
+    const auto direction = briefValue(weather.value("winddirection"));
+    const auto power = briefValue(weather.value("windpower"));
+    if (!city.isEmpty())
+        parts.append(city);
+    if (!condition.isEmpty())
+        parts.append(condition);
+    if (!temperature.isEmpty())
+        parts.append(temperature + QChar(0x00b0) + QLatin1String("C"));
+    if (!direction.isEmpty() || !power.isEmpty())
+        parts.append(direction + (direction.isEmpty() || power.isEmpty() ? QString() : QStringLiteral("风 ")) + power + QStringLiteral("级"));
+    return parts.join(QStringLiteral(" · "));
+}
+
+QString briefLabelsText(const QJsonValue &value) {
+    if (!value.isArray())
+        return {};
+    QStringList labels;
+    for (const auto &label : value.toArray()) {
+        const auto text = briefValue(label);
+        if (text.isEmpty())
+            return {};
+        labels.append(text);
+    }
+    return labels.isEmpty() ? QStringLiteral("无") : labels.join(QStringLiteral("、"));
+}
+
 QLabel *createEmptyState(QWidget *parent) {
     auto *label = new QLabel(
         "明天下午五点前交报告\n"
@@ -176,6 +223,71 @@ void ChatWidget::appendBubble(const QString &role, const QString &text) {
     });
 }
 
+bool ChatWidget::appendBriefCard(const QJsonObject &brief) {
+    const auto weather = briefWeatherText(brief.value("weather"));
+    const auto labels = briefLabelsText(brief.value("labels"));
+    const auto ddl = brief.value("ddl").toObject();
+    const auto unread = brief.value("unreadCount");
+    if (weather.isEmpty() || labels.isEmpty() || ddl.isEmpty() || !ddl.value("total").isDouble() ||
+        !ddl.value("unfinished").isDouble() || !ddl.value("overdueBeforeToday").isDouble() || !unread.isDouble())
+        return false;
+
+    if (auto *emptyState = m_listHost->findChild<QLabel *>("chatEmptyState")) {
+        m_listLayout->removeWidget(emptyState);
+        delete emptyState;
+    }
+
+    auto *card = new QFrame(m_listHost);
+    card->setObjectName("dailyBriefCard");
+    card->setStyleSheet(QString("#dailyBriefCard { background: %1; border: 1px solid %2; border-radius: 11px; }")
+                            .arg(UiPalette::Surface.name(), UiPalette::Line.name()));
+    auto *cardLayout = new QVBoxLayout(card);
+    cardLayout->setContentsMargins(16, 14, 16, 14);
+    cardLayout->setSpacing(8);
+
+    auto *heading = new QLabel(QStringLiteral("每日简报"), card);
+    heading->setStyleSheet(QString("color: %1; font-weight: 600; font-size: 15px;").arg(UiPalette::Text.name()));
+    cardLayout->addWidget(heading);
+    const auto date = briefValue(brief.value("date"));
+    if (!date.isEmpty()) {
+        auto *dateLabel = new QLabel(date, card);
+        dateLabel->setStyleSheet(QString("color: %1; font-size: 12px;").arg(UiPalette::Muted.name()));
+        cardLayout->addWidget(dateLabel);
+    }
+
+    const auto total = QString::number(ddl.value("total").toInt());
+    const auto unfinished = QString::number(ddl.value("unfinished").toInt());
+    const auto overdue = QString::number(ddl.value("overdueBeforeToday").toInt());
+    const QStringList values{
+        weather,
+        labels,
+        QStringLiteral("今日共 %1 个，未完成 %2 个，另有 %3 个往日逾期").arg(total, unfinished, overdue),
+        QStringLiteral("还有 %1 封非静音未读邮件").arg(QString::number(unread.toInt()))};
+    const QColor colors[]{UiPalette::Home, UiPalette::Note, UiPalette::Calendar, UiPalette::Mail};
+    const QStringList names{QStringLiteral("天气"), QStringLiteral("今日标签"), QStringLiteral("DDL"), QStringLiteral("邮件")};
+    for (int i = 0; i < values.size(); ++i) {
+        auto *row = new QHBoxLayout();
+        row->setSpacing(8);
+        auto *name = new QLabel(QStringLiteral("●  ") + names.at(i), card);
+        name->setFixedWidth(76);
+        name->setStyleSheet(QString("color: %1;").arg(colors[i].name()));
+        auto *value = new QLabel(values.at(i), card);
+        value->setWordWrap(true);
+        value->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        value->setStyleSheet(QString("color: %1;").arg(UiPalette::Text.name()));
+        row->addWidget(name, 0, Qt::AlignTop);
+        row->addWidget(value, 1);
+        cardLayout->addLayout(row);
+    }
+
+    const int idx = qMax(0, m_listLayout->count() - 1);
+    m_listLayout->insertWidget(idx, card);
+    QTimer::singleShot(10, this, [this]() {
+        m_scroll->verticalScrollBar()->setValue(m_scroll->verticalScrollBar()->maximum());
+    });
+    return true;
+}
+
 void ChatWidget::showPendingCard(const QJsonObject &action) {
     ++m_pendingRevision;
     m_pendingActionId = action.value("id").toString();
@@ -234,7 +346,8 @@ void ChatWidget::refreshHistory() {
             const auto messages = obj.value("messages").toArray();
             for (const auto &v : messages) {
                 const auto msg = v.toObject();
-                guard->appendBubble(msg.value("role").toString(), msg.value("content").toString());
+                if (!guard->appendBriefCard(msg.value("brief").toObject()))
+                    guard->appendBubble(msg.value("role").toString(), msg.value("content").toString());
             }
             if (messages.isEmpty())
                 guard->m_listLayout->insertWidget(0, createEmptyState(guard->m_listHost));
@@ -264,7 +377,8 @@ void ChatWidget::sendMessage() {
                 return;
             }
             const auto bot = obj.value("assistantMessage").toObject();
-            guard->appendBubble("assistant", bot.value("content").toString());
+            if (!guard->appendBriefCard(bot.value("brief").toObject()))
+                guard->appendBubble("assistant", bot.value("content").toString());
             if (guard->m_pendingRevision != revision)
                 return;
             const auto pending = obj.value("pendingAction").toObject();
@@ -328,7 +442,8 @@ void ChatWidget::requestDailyBrief() {
                 guard->appendBubble("assistant", "生成每日简报失败：" + error);
                 return;
             }
-            guard->appendBubble("assistant", obj.value("brief").toString());
+            if (!guard->appendBriefCard(obj.value("brief").toObject()))
+                guard->appendBubble("assistant", obj.value("brief").toString());
         });
 }
 

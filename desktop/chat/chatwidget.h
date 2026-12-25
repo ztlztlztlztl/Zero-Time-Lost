@@ -22,6 +22,7 @@ class ChatWidget : public QWidget {
 
   private:
     void appendBubble(const QString &role, const QString &text);
+    bool appendBriefCard(const QJsonObject &brief);
     void showPendingCard(const QJsonObject &action);
     void clearPendingCard();
     void refreshPendingAction();
