@@ -48,6 +48,7 @@ signals:
     void changed();
     void temporalChanged();
     void reminder(const QString &title);
+    void reminderEvent(const QJsonObject &event);
 private:
     struct UndoEntry {QList<QJsonObject> before,after;QStringList removed;QString text;qint64 expires=0;};
     QList<UndoEntry> undoEntries;

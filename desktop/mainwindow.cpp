@@ -18,6 +18,20 @@
 #include "uistyle.h"
 #include "wheelguard.h"
 #include <QtWidgets>
+#include <QTimeZone>
+namespace {
+void showDeadlineReminder(QSystemTrayIcon *tray,const QJsonObject &event){
+    if(!tray->isVisible())return;
+    const QTimeZone zone(event["timezone"].toString().toUtf8());
+    const auto due=QDateTime::fromSecsSinceEpoch(event["dueAt"].toVariant().toLongLong(),zone.isValid()?zone:QTimeZone::systemTimeZone());
+    const auto kind=event["triggerKind"].toString();
+    QString detail;
+    if(kind=="advance")detail=QString("提前 %1 分钟提醒").arg(event["advanceMinutes"].toInt());
+    else if(kind=="snooze")detail="稍后提醒";
+    else detail="已到期";
+    tray->showMessage(event["title"].toString(),QString("截止时间：%1\n%2").arg(due.toString("yyyy-MM-dd HH:mm"),detail),QSystemTrayIcon::Information,10000);
+}
+}
 #ifdef Q_OS_WIN
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -69,10 +83,9 @@ MainWindow::MainWindow(AppContext *context,QWidget *parent):QMainWindow(parent),
     auto exit=trayMenu->addAction("退出");connect(exit,&QAction::triggered,this,[this]{quitting=true;close();});tray->setContextMenu(trayMenu);
     connect(tray,&QSystemTrayIcon::activated,this,[this](auto reason){if(reason==QSystemTrayIcon::DoubleClick){openFromTray();}});
     if(QSystemTrayIcon::isSystemTrayAvailable())tray->show();
-    connect(&app->ddl,&DDLDepartment::reminder,this,[this](const QString &text){
-        const auto message=!isActiveWindow()?"有事务到期，请打开 Z.T.L查看":text;
+    connect(&app->ddl,&DDLDepartment::reminderEvent,this,[this](const QJsonObject &event){
         notificationPage=2;
-        if(tray->isVisible())tray->showMessage("Z.T.L · 事务提醒",message,QSystemTrayIcon::Information,10000);
+        showDeadlineReminder(tray,event);
     });
     connect(&app->mail,&MailGetService::pollingOver,this,[this](bool haveNew){if(haveNew&&tray->isVisible()){notificationPage=1;tray->showMessage("Z.T.L · 邮件","有新邮件，请前往 Mail 查看");}});
     connect(tray,&QSystemTrayIcon::messageClicked,this,[this]{openFromTray();navigate(notificationPage);});

@@ -19,7 +19,7 @@
 | B | Q09 需要收信成功时间。Q34 的轮询字段和账号列表可直接实施，逐账号检测结果与时间按 Step 7.5 的后续联调接入。Q10、Q11 需要发件人过滤和读态写入。Q13、M13 的格式选择依赖现有正文解析或另行补齐的显示模型。 |
 | C | Q22 修改时间、Q24 整库会话和 Q26 抽屉保存冲突依赖真实保存与锁定路径。M14–M19 及 M20 的只读限制还须服务端覆盖直接写入、排序、通用变更及助手代写，M17 需要已同步的书签。 |
 | D | Q28、Q28a、M20 依赖帮助意图、结构化 brief、历史去重与每日调度。Q29 依赖待确认参数。普通消息继续绑定 content。 |
-| E | Q36 设置界面可用现有单值验收。多提醒点、取消日历静默和 Q36a 完整通知依赖 `calendar.advanceMinutesList`、真实事件载荷和分渠道回执，按实例、版本及提前量区分。技术入口见 Step 7.7 的后续联调待办。 |
+| E | Q36 设置界面可用现有单值验收。Q36a 的桌面通知可先消费本地扫描生成的真实事件。多提醒点、取消日历静默和双渠道验收依赖 `calendar.advanceMinutesList` 与分渠道回执，按实例、版本及提前量区分。技术入口见 Step 7.7 的后续联调待办和 Step 7.8。 |
 | F | Q40a 在 Step 7.13 用已有 GET 实现自动读取和草稿保护。Q42–45 复用该绑定及各卡原保存入口。Q41 的配对与设备列表独立执行。 |
 | G | Q16 在本步骤接入空白格单击创建，并保留双击查看；Q17、M08 需要实例级命中和显示节点。首尾配对或编辑绑定缺失时，另开交互任务接入。 |
 
@@ -560,12 +560,16 @@ if ($LASTEXITCODE) { throw 'Q failed' }
 
 - [ ] Step 7.8: 桌面 DDL 通知（Q36a）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`notifyDDL() · 提醒预览`
-  - **目标文件**　`desktop/mainwindow.cpp`
-  - **实现指南**　T1–T3、T5。桌面弹窗首行是具体 DDL 标题，正文展示截止日期、时间与本次提前量。与企微使用相同内容，长标题换行，临近的两项提醒可区分。只用真实通知载荷排版，沿用系统托盘通道及去重。 前置 E。
+  - **桌面阶段目标文件**　`desktop/department/ddldepartment.h`、`desktop/department/ddldepartment.cpp`、`desktop/mainwindow.cpp`
+  - **实现指南**　T1–T3、T5。先接通本地单事件载荷与托盘，桌面阶段可用现有单值调度执行。随后按依赖 E 接入服务端事件，用同一套展示逻辑完成双渠道联调。
+    1. **从本地扫描发出真实载荷**　`DDLDepartment::checkReminders()` 在 `TaskRepository::recordReminder(event)` 成功的分支逐条构造事件，取现成的事件键、`o.title`、`o.due` 和本次触发分支。约定字段为 `eventKey`、`title`、`dueAt`（Unix 秒）、`timezone`、`triggerKind`（`advance`、`due`、`snooze`）和 `advanceMinutes`（仅 `advance` 有值，取实际用于该事件的分钟数）。保留现有调度、回执和 `reminder(QString)` 的既有调用，通过逐条事件信号接入 `MainWindow`，将原拼接文本信号从托盘槽移开以免重复弹出。
+    2. **接入桌面托盘**　`MainWindow` 使用事件标题作 `QSystemTrayIcon::showMessage` 的标题，正文按事件时区显示截止日期与时间。提前提醒显示配置的实际提前量，到期和稍后提醒用各自文案。最小化或后台时也使用该事件的内容，点击仍进入 Calendar。同轮触发的 DDL 各自提交给系统托盘，长标题的换行与截断由系统通知控制。
+    3. **接入服务端和企微**　按 7.7 的后续联调，在 `server/jobs.py::scan_reminders` 生成同样的字段并经 `server/store.py` 持久化。`server/wecom.py::format_reminder` 使用同一事件的标题、截止时间和提前量。`server/app.py` 在现有待发接口增加桌面查询 `GET /v1/reminders/pending?channel=desktop`，仅返回桌面未回执的 DDL。新增管理端 `POST /v1/reminders/ack`，接收 `{eventKey}`，按事件键幂等记录桌面回执。企微投递成功只更新企微状态。桌面在 `desktop/app/cloudsync.cpp` 的现有同步入口拉取，经同一托盘展示逻辑消费。托盘可用时展示，按 `eventKey` 持久去重并提交回执。重复拉到已展示事件时只重试回执。在 `desktop/app/appcontext.cpp` 按云端启用状态选择云端或本地通知来源，连接恢复后补拉桌面未回执事件。
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
-  - **人工验收标准**　① 同一 DDL 两个提醒点各在企微和桌面收到一次。② 同一时间两个不同 DDL 显示各自标题和截止时间。
-  - **补充意见**　7.8 可以先核对 `MainWindow` 的托盘显示和点击后进入 Calendar 的路径。现有 `DDLDepartment::reminder` 只发送拼接后的标题文本，后台窗口还会改为通用提示。单事件排版、后台显示和双渠道验收使用 7.7 后续联调的真实载荷，现阶段缺少载荷时记录待验并继续 7.9。
-  - **核对结果**　Desktop Release 增量编译通过。已静态核对现有托盘通知及点击进入 Calendar 的路径，槽仅接收拼接文本，后台使用通用提示。结构化标题、截止时间、提前量及双渠道行为待 Step 7.7 的后续联调验证，本项保留未勾选。
+  - **桌面人工验收**　在启用系统通知的隔离桌面配置中关闭云端，选择静默时段外的测试时间。先选 10 分钟提前，再新建两条标题不同、同一分钟截止且开启提醒的测试 DDL，截止时间设在约 12 分钟后。等本地调度实际触发，核对两条各自的标题、截止时间和提前量。用新测试记录覆盖前台、最小化和后台，点击通知确认进入 Calendar。
+  - **双渠道人工验收**　使用隔离云端和测试企微账号，保存 60、15 分钟后确认同一 DDL 的两个提前点在桌面、企微各收到一次。覆盖两个 DDL 同时触发、最小化、企微先送达而桌面随后重连、桌面回执重试。分别核对事件键和两端内容。桌面验收通过后记录结果，两段人工验收及编译均通过后勾选 7.8。
+  - **补充意见**　`0fb3d6d` 记录了 Desktop Release 增量编译和原托盘路径的静态核对。桌面阶段从 `checkReminders()` 的实际事件接入开始，人工交互仍待执行。
+  - **桌面实施结果**　本地扫描已在成功记录回执后逐条向托盘发送真实 DDL 事件，Desktop Release 增量编译通过。桌面人工验收与双渠道联调仍待完成，本项保留未勾选。
 
 - [x] Step 7.9: 常用标签控件（Q37）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`settingCards() · tagbox() / manage()`

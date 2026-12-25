@@ -342,6 +342,12 @@ void DDLDepartment::checkReminders(qint64 now) {
         const auto event=o.identity()+"/"+QString::number(t["revision"].toInt())+"/"+QString::number(state["revision"].toInt())+"/"+suffix;
         if(repo->recordReminder(event)) {
             notices.append(o.title);
+            const auto kind=o.snooze>0?QStringLiteral("snooze"):suffix;
+            QJsonObject payload{{"eventKey",event},{"title",o.title},
+                {"dueAt",o.due.toSecsSinceEpoch()},{"timezone",QString::fromUtf8(taskZone(t).id())},
+                {"triggerKind",kind}};
+            if(kind=="advance")payload["advanceMinutes"]=t["advanceMinutes"].toInt(30);
+            emit reminderEvent(payload);
             if(o.snooze>0) {
                 if(o.due.toSecsSinceEpoch()<=now){
                     const auto dueEvent=o.identity()+"/"+QString::number(t["revision"].toInt())+"/"+QString::number(state["revision"].toInt())+"/due";
