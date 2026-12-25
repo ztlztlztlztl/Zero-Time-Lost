@@ -161,7 +161,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　W · 备案页渲染，退出码为 0。
   - **人工验收标准**　① 375 宽长标题可换行。② 1280 宽居中，空配置仍有默认标题。
 
-- [ ] Step 2.2: 公开文章卡（W01）
+- [x] Step 2.2: 公开文章卡（W01）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`landing() · .paper.reader 内三个白色 div`
   - **目标文件**　`server/landing.py`
   - **实现指南**　T1、T6。按预览把三篇文章排成独立白卡，圆角 12，细边框，标题与正文按 T6 分层。仅映射至原 main 下三个 article，保留 HTML 转义与文章内容。

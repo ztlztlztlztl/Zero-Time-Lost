@@ -51,11 +51,11 @@ def render_landing_html(cfg: dict) -> str:
   h1 {{ margin: 0 0 8px; font-size: 28px; font-weight: 600; color: var(--ink); }}
   .sub {{ margin: 0; color: var(--sub); font-size: 15px; }}
   article {{
-    background: #ffffff; border: 1px solid #e5e7eb; border-radius: 10px;
-    padding: 20px 24px; margin-bottom: 18px;
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 12px; margin: 9px 0; overflow-wrap: anywhere;
   }}
-  article h2 {{ margin: 0 0 8px; font-size: 18px; font-weight: 600; color: #111827; }}
-  article p {{ margin: 0; color: #4b5563; font-size: 14.5px; }}
+  article h2 {{ margin: 0 0 8px; font-size: 18px; font-weight: 600; color: var(--ink); }}
+  article p {{ margin: 0; color: var(--sub); font-size: 14.5px; }}
   footer {{
     margin-top: 44px; padding-top: 20px; border-top: 1px solid #e5e7eb;
     text-align: center; font-size: 13px; color: #6b7280;
