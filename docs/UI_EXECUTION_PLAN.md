@@ -490,7 +490,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 取消后不执行写入。② 确认测试动作只执行一次。
 
-- [ ] Step 6.11: Chat 输入坞（Q30）
+- [x] Step 6.11: Chat 输入坞（Q30）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`chatPage() · .dock / #msg`
   - **目标文件**　`desktop/chat/chatwidget.cpp`
   - **实现指南**　T3–T5。底部单行输入框与 760px 阅读列对齐，Enter 发送。发送按钮靠右，不放联网开关与多行提示。保留 sendMessage 与 setBusy，避免重复连接回车。

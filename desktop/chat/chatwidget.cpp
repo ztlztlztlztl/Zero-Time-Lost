@@ -110,16 +110,29 @@ ChatWidget::ChatWidget(QWidget *parent) : QWidget(parent) {
     m_cardHost->hide();
     root->addWidget(m_cardHost);
 
-    auto *inputRow = new QHBoxLayout();
-    m_input = new QLineEdit(this);
+    auto *dockRow = new QHBoxLayout();
+    dockRow->setSpacing(0);
+    dockRow->addStretch();
+    auto *dock = new QFrame(this);
+    dock->setObjectName("chatInputDock");
+    dock->setMaximumWidth(760);
+    dock->setFrameShape(QFrame::NoFrame);
+    dock->setStyleSheet(QString("#chatInputDock { background: %1; border: 1px solid %2; border-radius: 14px; }")
+                            .arg(UiPalette::Surface.name(), UiPalette::Line.name()));
+    auto *inputRow = new QHBoxLayout(dock);
+    inputRow->setContentsMargins(10, 10, 10, 10);
+    inputRow->setSpacing(6);
+    m_input = new QLineEdit(dock);
     m_input->setObjectName("chatInput");
     m_input->setPlaceholderText("输入指令，例如：明天下午3点开会、记个纸条、静音 newsletter@example.com ...");
-    m_sendBtn = new QPushButton("发送", this);
+    m_input->setStyleSheet("background: transparent; border: 0; padding: 7px 11px;");
+    m_sendBtn = new QPushButton("发送 ↑", dock);
     m_sendBtn->setObjectName("chatSend");
-    m_sendBtn->setDefault(true);
     inputRow->addWidget(m_input, 1);
     inputRow->addWidget(m_sendBtn);
-    root->addLayout(inputRow);
+    dockRow->addWidget(dock, 1);
+    dockRow->addStretch();
+    root->addLayout(dockRow);
 
     connect(m_sendBtn, &QPushButton::clicked, this, &ChatWidget::sendMessage);
     connect(m_input, &QLineEdit::returnPressed, this, &ChatWidget::sendMessage);
