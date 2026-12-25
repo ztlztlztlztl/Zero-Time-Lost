@@ -366,7 +366,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
 
 ## Phase 5　Qt 日历（7 项）
 
-- [ ] Step 5.1: 日历工具栏（Q14）
+- [x] Step 5.1: 日历工具栏（Q14）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`calendarPage() · .date-nav / .segments / #undo`
   - **目标文件**　`desktop/deadline/deadlinewidget.cpp`
   - **实现指南**　T3–T5。Calendar、日期范围和前后、今天靠左。三段视图、筛选与新增靠右，保留已完成切换和撤销区。日程、周、月在日期与右侧动作之间，保留日期偏移、筛选与撤销槽。
