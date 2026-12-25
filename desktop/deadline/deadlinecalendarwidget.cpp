@@ -446,7 +446,7 @@ DeadlineCalendarWidget::DeadlineCalendarWidget(DDLDepartment *department, QWidge
     // Month View Linked Day Agenda Inspector
     inspector = new QFrame;
     inspector->setObjectName("ddlMonthInspector");
-    inspector->setFixedWidth(256);
+    inspector->setFixedWidth(qMin(qRound(width() * .28), 280));
     inspector->setStyleSheet(UiPalette::style(
         "QFrame#ddlMonthInspector { background:#14171d; border:1px solid #2b303b; border-radius:8px; }"));
     auto insLayout = new QVBoxLayout(inspector);
@@ -458,12 +458,15 @@ DeadlineCalendarWidget::DeadlineCalendarWidget(DDLDepartment *department, QWidge
     inspectorDateLabel = new QLabel;
     inspectorDateLabel->setObjectName("ddlInspectorDate");
     inspectorDateLabel->setStyleSheet(QString("color:%1;font-size:16px;font-weight:600;background:transparent;border:0;").arg(UiPalette::Text.name()));
+    auto *insDateGroup = new QVBoxLayout;
+    insDateGroup->setSpacing(2);
+    insDateGroup->addWidget(inspectorDateLabel);
     auto insAdd = new QPushButton("＋ 新建");
     insAdd->setObjectName("ddlInspectorAdd");
     insAdd->setCursor(Qt::PointingHandCursor);
     insAdd->setStyleSheet(QString("QPushButton { background:%1; color:%2; border:1px solid %3; border-radius:5px; padding:4px 10px; font-size:12px; } QPushButton:hover { background:%4; }").arg(UiPalette::tint(UiPalette::Calendar).name(), UiPalette::Text.name(), UiPalette::Calendar.name(), UiPalette::tint(UiPalette::Calendar,.24).name()));
     connect(insAdd, &QPushButton::clicked, this, [this] { emit createRequested(inspectedDate, 600, "ddl"); });
-    insHead->addWidget(inspectorDateLabel, 1);
+    insHead->addLayout(insDateGroup, 1);
     insHead->addWidget(insAdd);
     insLayout->addLayout(insHead);
 
@@ -471,7 +474,7 @@ DeadlineCalendarWidget::DeadlineCalendarWidget(DDLDepartment *department, QWidge
     inspectorAlmanacLabel->setObjectName("ddlInspectorAlmanac");
     inspectorAlmanacLabel->setWordWrap(true);
     inspectorAlmanacLabel->setStyleSheet(QString("color:%1;font-size:12px;background:transparent;border:0;").arg(UiPalette::Muted.name()));
-    insLayout->addWidget(inspectorAlmanacLabel);
+    insDateGroup->addWidget(inspectorAlmanacLabel);
 
     auto insScroll = new QScrollArea;
     insScroll->setObjectName("ddlInspectorList");
@@ -539,6 +542,7 @@ DeadlineCalendarWidget::DeadlineCalendarWidget(DDLDepartment *department, QWidge
 
 void DeadlineCalendarWidget::resizeEvent(QResizeEvent *event) {
     QWidget::resizeEvent(event);
+    inspector->setFixedWidth(qMin(qRound(width() * .28), 280));
     updateInspectorVisibility();
     if (!monthView)
         rebuildWeekBlocks();

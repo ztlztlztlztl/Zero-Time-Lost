@@ -402,7 +402,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 四项显示前两项及 +2。② 选中其他日期后今日圆保留，缩窗无文字溢出。
 
-- [ ] Step 5.6: 当日检查面板（Q19）
+- [x] Step 5.6: 当日检查面板（Q19）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`month() · .month-inspector .agenda-items`
   - **目标文件**　`desktop/deadline/deadlinecalendarwidget.cpp`
   - **实现指南**　T3–T5。右侧按 T4 月历列宽布局，日期与农历同组，完整列表独立滚动。保留 updateInspector 和 updateInspectorVisibility。
