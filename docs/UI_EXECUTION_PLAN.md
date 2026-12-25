@@ -499,7 +499,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
 
 ## Phase 7　Qt 设置与通知（20 项）
 
-- [ ] Step 7.1: 设置分页外壳（Q31）
+- [x] Step 7.1: 设置分页外壳（Q31）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`settingsPage() · .set-subnav / .set-content · showSetting()`
   - **目标文件**　`desktop/setting/settingwidget.cpp`、`desktop/setting/settingwidget.h`
   - **实现指南**　T3–T5。左侧分功能模块、系统与服务，底部版本。右侧固定标题、独立滚动。原 general 的 CloudSettings 和本机 GeneralSettings 分页放置，合计六页，不重复实例化。复用原设置页对象，保留 resetUI、showEvent 及 applied、noteAction、saveStatus 连接。
