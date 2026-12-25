@@ -200,7 +200,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　M · 六页静态检查，退出码为 0。
   - **人工验收标准**　① 点逾期条进入日历。② 勾选测试 DDL 后刷新状态正确。
 
-- [ ] Step 3.4: 今日未读卡（M06）
+- [x] Step 3.4: 今日未读卡（M06）
   - **HTML Demo 参考**　[report/miniprogram.html](../report/miniprogram.html)　`homePage() · 未读邮件 / 重新配对`
   - **目标文件**　`miniprogram/pages/home/index.wxml`、`miniprogram/pages/home/index.wxss`
   - **实现指南**　T1–T3、T5。琥珀标志、未读数字与箭头同排，点击沿用 goMail。加载失败与零封分开，保留页面底部原有重新配对入口。保留 goMail、unpair 及确认流程。

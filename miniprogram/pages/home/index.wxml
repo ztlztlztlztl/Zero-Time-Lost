@@ -42,16 +42,18 @@
     </view>
   </view>
 
-  <view class="card" bindtap="goMail">
-    <view class="row">
-      <text style="font-weight:600;">未读邮件</text>
-      <text wx:if="{{mailStatus === 'success'}}" class="badge" style="color:var(--warning);background:var(--warning-bg);">{{unreadMail}} 封未读（已过滤静音）</text>
-      <text wx:elif="{{mailStatus === 'error'}}" class="faint">未读数加载失败</text>
-      <text wx:else class="faint">未读数加载中</text>
+  <view class="card unread-card" bindtap="goMail" hover-class="unread-card-pressed">
+    <view class="unread-mark" aria-hidden="true"></view>
+    <text class="unread-title">未读邮件</text>
+    <view class="unread-summary">
+      <text wx:if="{{mailStatus === 'success'}}" class="unread-count">{{unreadMail}} 封未读 · 已过滤静音</text>
+      <text wx:elif="{{mailStatus === 'error'}}" class="unread-status unread-error">未读数加载失败</text>
+      <text wx:else class="unread-status">未读数加载中</text>
     </view>
+    <text class="unread-arrow" aria-hidden="true">›</text>
   </view>
 
-  <view style="text-align:center;margin-top:32rpx;">
-    <text class="faint" bindtap="unpair">切换服务器 / 重新配对</text>
+  <view class="repair-entry">
+    <text class="repair-action" bindtap="unpair" hover-class="repair-action-pressed"><text class="repair-mark">●</text>切换服务器 / 重新配对</text>
   </view>
 </view>

@@ -238,3 +238,69 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+.unread-card {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  padding: 24rpx;
+  border: 1px solid #e4e8f0;
+  border-radius: 26rpx;
+  background: #ffffff;
+  color: #181d26;
+  font-size: 26rpx;
+  line-height: 1.6;
+}
+.unread-card-pressed {
+  background: #fdf5eb;
+}
+.unread-mark {
+  flex-shrink: 0;
+  width: 16rpx;
+  height: 16rpx;
+  border-radius: 50%;
+  background: #c78a47;
+}
+.unread-title {
+  flex-shrink: 0;
+  font-weight: 600;
+}
+.unread-summary {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.unread-count,
+.unread-status {
+  color: #5b6473;
+  font-size: 24rpx;
+}
+.unread-error {
+  color: #d1535f;
+}
+.unread-arrow {
+  flex-shrink: 0;
+  color: #c78a47;
+  font-size: 32rpx;
+  line-height: 1;
+}
+.repair-entry {
+  margin-top: 24rpx;
+  text-align: center;
+}
+.repair-action {
+  display: inline-block;
+  padding: 12rpx 18rpx;
+  border-radius: 18rpx;
+  color: #5b6473;
+  font-size: 24rpx;
+  font-weight: 500;
+  line-height: 1.45;
+}
+.repair-mark {
+  margin-right: 12rpx;
+  color: #7669c7;
+}
+.repair-action-pressed {
+  color: #7669c7;
+}
