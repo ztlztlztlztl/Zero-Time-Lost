@@ -27,10 +27,12 @@ GeneralSettings::GeneralSettings(Section section,QWidget *parent):QWidget(parent
         number("静默开始","quietStart",23,0,23," 时");number("静默结束（相同=关闭）","quietEnd",7,0,23," 时");
         form=outerForm;form->addRow(quietGroup);
     }else if(section==Note){
-        number("秘密闲置关闭（0=关闭）","idleMinutes",5,0,120," 分钟");
-        auto password=new SettingButton("初始化");password->setObjectName("secretPasswordAction");form->addRow(password);
+        auto vaultGroup=new QGroupBox("密库偏好");auto outerForm=form;form=SettingControls::form(vaultGroup);
+        number("闲置上锁（0 关闭）","idleMinutes",5,0,120," 分钟");
+        auto password=new SettingButton("初始化");password->setObjectName("secretPasswordAction");form->addRow(SettingControls::label("密码"),password);
         connect(password,&QPushButton::clicked,this,[this]{emit noteAction("密码设置");});
-        for(const auto &name:{"备份","恢复备份"}){auto button=new SettingButton(name);form->addRow(button);connect(button,&QPushButton::clicked,this,[this,name]{emit noteAction(name);});}
+        for(const auto &name:{"备份","恢复备份"}){auto button=new SettingButton(name);form->addRow(SettingControls::label(name),button);connect(button,&QPushButton::clicked,this,[this,name]{emit noteAction(name);});}
+        form=outerForm;form->addRow(vaultGroup);
     }else{
         toggle("关闭窗口时隐藏到托盘","closeToTray",true);
         auto startup=new QCheckBox("随 Windows 启动到托盘");startup->setObjectName("autostart");startup->setChecked(AutoStart::enabled());form->addRow(SettingControls::label("开机自启动"),startup);

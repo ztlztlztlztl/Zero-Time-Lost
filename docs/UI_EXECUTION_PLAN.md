@@ -574,7 +574,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 两类标签切换不串色。② 重复标签仍被拒绝。
 
-- [ ] Step 7.10: 密库偏好（Q38）
+- [x] Step 7.10: 密库偏好（Q38）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`settingCards() · 秘密与常用标签 / backup()`
   - **目标文件**　`desktop/setting/generalsettings.cpp`
   - **实现指南**　T1–T3、T5。闲置关闭数值带分钟和零值说明。密码、备份与恢复分级，保留初始化分支。沿用初始化判断、锁定时长及备份入口。
