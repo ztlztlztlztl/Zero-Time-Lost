@@ -409,7 +409,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 选繁忙日可滚到末项。② 换日后点击条目打开对应详情。
 
-- [ ] Step 5.7: 事务编辑器（Q20）
+- [x] Step 5.7: 事务编辑器（Q20）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`editor() · #extra / #reminder · changeType()`
   - **目标文件**　`desktop/deadline/deadlineeditor.cpp`
   - **实现指南**　T3–T5。三段类别，日期时间同行，全天收起不适用项。标签流显示已选数 / 3，标星、提醒、循环保持原约束。编辑时类别固定，区间不显示提醒。复用原表单控件、分类信号和提交校验。

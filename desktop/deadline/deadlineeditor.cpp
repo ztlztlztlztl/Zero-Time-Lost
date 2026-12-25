@@ -85,7 +85,13 @@ DeadlineEditor::DeadlineEditor(const QJsonObject &task,const QDateTime &date,boo
     header->addWidget(close);header->addWidget(heading,1);layout->addLayout(header);connect(close,&QPushButton::clicked,this,&QDialog::reject);
     auto scroll=new QScrollArea;scroll->setObjectName("ddlEditorScroll");scroll->setWidgetResizable(true);scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);scroll->setMinimumHeight(280);
     auto content=new QWidget;auto form=new QFormLayout(content);form->setHorizontalSpacing(20);form->setVerticalSpacing(10);form->setFormAlignment(Qt::AlignTop);form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);scroll->setWidget(content);layout->addWidget(scroll,1);
-    type=new NoWheelComboBox;type->setObjectName("calendarType");type->addItem("DDL","ddl");type->addItem("全天标签","label");type->addItem("区间事务","interval");type->setCurrentIndex(qMax(0,type->findData(task["type"].toString("ddl"))));type->setEnabled(!editing);form->addRow("类别",type);
+    type=new NoWheelComboBox(content);type->setObjectName("calendarType");type->addItem("DDL","ddl");type->addItem("全天标签","label");type->addItem("区间事务","interval");type->setCurrentIndex(qMax(0,type->findData(task["type"].toString("ddl"))));type->setEnabled(!editing);type->hide();
+    auto category=new QWidget;category->setObjectName("calendarTypeSegments");auto categoryLayout=new QHBoxLayout(category);categoryLayout->setContentsMargins(0,0,0,0);categoryLayout->setSpacing(2);auto categoryGroup=new QButtonGroup(category);categoryGroup->setExclusive(true);
+    const QStringList categoryNames{"DDL","全天标签","区间事务"};
+    for(int index=0;index<categoryNames.size();++index){auto button=new SettingButton(categoryNames[index]);button->setObjectName(QString("calendarTypeSegment%1").arg(index));button->setCheckable(true);button->setChecked(index==type->currentIndex());button->setEnabled(!editing);button->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);categoryGroup->addButton(button,index);categoryLayout->addWidget(button);}
+    category->setStyleSheet(UiPalette::style("QPushButton { border-radius:5px; padding:7px 10px; } QPushButton:checked { background:#a23750; border-color:#e87993; color:#ffffff; }"));
+    connect(categoryGroup,qOverload<int>(&QButtonGroup::idClicked),this,[this](int index){type->setCurrentIndex(index);});connect(type,&QComboBox::currentIndexChanged,categoryGroup,[categoryGroup](int index){if(auto button=categoryGroup->button(index))button->setChecked(true);});
+    form->addRow("类别",category);
     title=new QLineEdit(task["title"].toString());title->setObjectName("ddlTitle");
     note=new QTextEdit;note->setObjectName("ddlNote");note->setPlainText(task["note"].toString());note->setFixedHeight(66);
     tags=new DeadlineTagPicker(task["tags"].toString());due=new DeadlineDateTimeInput(date,content);
@@ -94,7 +100,10 @@ DeadlineEditor::DeadlineEditor(const QJsonObject &task,const QDateTime &date,boo
     repeat=new NoWheelComboBox;repeat->setObjectName("ddlRepeat");repeat->addItem("每天","daily");repeat->addItem("每周","weekly");repeat->addItem("每月","monthly");repeat->setCurrentIndex(qMax(0,repeat->findData(task["repeat"].toString())));
     auto yesNo=[&](const QString &name,bool enabled){auto combo=new NoWheelComboBox;combo->setObjectName(name);combo->addItem("否",false);combo->addItem("是",true);combo->setCurrentIndex(enabled?1:0);return combo;};
     star=yesNo("ddlStar",task["priority"].toInt()>0);remind=yesNo("ddlRemind",task["remind"].toBool(ConfigManager::getInstance()->getDeadlineBasical().remindTime!=-1));
-    form->addRow("标题",title);form->addRow("备注",note);form->addRow("标签",tags);form->addRow("日期",labelDate);form->addRow("开始时间",start);form->addRow("截止时间",due);form->addRow("是否标星",star);form->addRow("是否提醒",remind);
+    auto dateFields=new QWidget;dateFields->setObjectName("ddlDateTimeFields");auto dateFieldsLayout=new QHBoxLayout(dateFields);dateFieldsLayout->setContentsMargins(0,0,0,0);dateFieldsLayout->setSpacing(10);
+    auto addDateField=[dateFieldsLayout](const QString &label,DeadlineDateTimeInput *input){auto field=new QWidget;auto row=new QHBoxLayout(field);row->setContentsMargins(0,0,0,0);row->setSpacing(5);auto caption=new QLabel(label);caption->setProperty("role","muted");row->addWidget(caption);row->addWidget(input);dateFieldsLayout->addWidget(field);return field;};
+    auto labelDateField=addDateField("日期",labelDate);auto startField=addDateField("开始",start);auto dueField=addDateField("截止",due);auto dueCaption=dueField->findChild<QLabel*>();dateFieldsLayout->addStretch();
+    form->addRow("标题",title);form->addRow("备注",note);form->addRow("标签",tags);form->addRow("日期 / 时间",dateFields);form->addRow("是否标星",star);form->addRow("是否提醒",remind);
     repeatEnabled=new QCheckBox("是否启用循环");repeatEnabled->setObjectName("ddlRepeatEnabled");repeatEnabled->setChecked(task["repeat"]!="none"&&!task["repeat"].toString().isEmpty());form->addRow("循环",repeatEnabled);
     auto advanced=new QWidget;advanced->setObjectName("ddlRecurrence");auto recurring=new QFormLayout(advanced);recurring->setContentsMargins(0,0,0,0);recurring->setHorizontalSpacing(20);recurring->setVerticalSpacing(10);recurring->setFormAlignment(Qt::AlignTop);recurring->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     remainingCount=new NoWheelSpinBox;remainingCount->setObjectName("ddlRemainingCount");const int left=task.contains("remainingCount")?task["remainingCount"].toInt():Recurrence::remaining(task);remainingCount->setRange(editing&&left==0?0:1,1000000);remainingCount->setValue(qMax(editing?0:1,left));recurring->addRow("剩余次数",remainingCount);
@@ -143,12 +152,12 @@ QPushButton[emptyDay="true"] { background:transparent; border:1px solid transpar
     auto validateInterval=[this,duration,intervalDay]{intervalDay();if(type->currentData()!="interval")return;const int mins=start->dateTime().secsTo(due->dateTime())/60;duration->setText(mins>0?QString("%1 小时 %2 分钟").arg(mins/60).arg(mins%60):QString("结束时间须晚于开始时间"));};
     connect(start,&DeadlineDateTimeInput::changed,this,[this,validateInterval]{if(type->currentData()=="interval"&&!endTimeEdited&&!adjustingInterval){const auto proposed=start->dateTime().addSecs(intervalDuration);if(proposed.date()==start->dateTime().date()){adjustingInterval=true;due->setTime(proposed.time());adjustingInterval=false;}}validateInterval();});
     connect(due,&DeadlineDateTimeInput::changed,this,[this,validateInterval]{if(type->currentData()=="interval"&&!adjustingInterval){endTimeEdited=true;intervalDuration=qMax<qint64>(300,start->dateTime().secsTo(due->dateTime()));}validateInterval();});
-    auto updateType=[this,form,advanced,duration,validateInterval,editing]{
+    auto updateType=[this,form,advanced,duration,validateInterval,editing,labelDateField,startField,dueField,dueCaption]{
         const auto kind=type->currentData().toString();const auto previous=property("lastCalendarType").toString();const bool label=kind=="label",interval=kind=="interval";
         if(!previous.isEmpty()&&previous!=kind){if(previous=="ddl")labelDate->setDate(due->dateTime().date());else if(previous=="label"){due->setDate(labelDate->dateTime().date());start->setDate(labelDate->dateTime().date());}}setProperty("lastCalendarType",kind);
-        form->setRowVisible(note,!label);form->setRowVisible(tags,!label);form->setRowVisible(labelDate,label||interval);form->setRowVisible(start,interval);form->setRowVisible(due,!label);
+        form->setRowVisible(note,!label);form->setRowVisible(tags,!label);labelDateField->setVisible(label||interval);startField->setVisible(interval);dueField->setVisible(!label);
         qobject_cast<QLabel*>(form->labelForField(title))->setText(label?"标签内容":"标题");
-        qobject_cast<QLabel*>(form->labelForField(due))->setText(interval?"结束时间":"截止时间");
+        dueCaption->setText(interval?"结束":"截止");
         start->setTimeOnly(interval);due->setTimeOnly(interval);form->setRowVisible(duration,interval);
         if(interval&&(start->dateTime().date()!=due->dateTime().date()||start->dateTime()>=due->dateTime())&&!editing){start->setTime(QTime(9,0));due->setTime(QTime(10,0));}
         validateInterval();
