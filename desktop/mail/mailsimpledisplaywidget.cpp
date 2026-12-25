@@ -14,13 +14,9 @@ public:
         p->save();p->setClipRect(option.rect);
         p->fillRect(option.rect,index.row()%2?UiPalette::color("#14171b"):UiPalette::color("#101216"));
         const bool selected=option.state&QStyle::State_Selected,hover=option.state&QStyle::State_MouseOver;
-        if(selected)p->fillRect(option.rect,UiPalette::tint(UiPalette::Mail));
-        p->setPen(UiPalette::color(selected||hover?"#754218":"#292d35"));
-        if(selected||hover){
-            p->drawLine(option.rect.topLeft(),option.rect.topRight());p->drawLine(option.rect.bottomLeft(),option.rect.bottomRight());
-            if(index.column()==0)p->drawLine(option.rect.topLeft(),option.rect.bottomLeft());
-            if(index.column()==2)p->drawLine(option.rect.topRight(),option.rect.bottomRight());
-        }else p->drawLine(option.rect.bottomLeft(),option.rect.bottomRight());
+        if(hover&&!selected)p->fillRect(option.rect,UiPalette::color("#1a1e25"));
+        p->setPen(selected?MailStyle::accent:UiPalette::color(hover?"#343c4a":"#292d35"));
+        p->drawLine(option.rect.bottomLeft(),option.rect.bottomRight());
         const auto first=index.siblingAtColumn(0);const bool trash=first.data(TrashRole).toBool();
         if(index.column()==0){
             const bool unread=first.data(UnreadRole).toBool();auto font=option.font;font.setBold(unread);p->setFont(font);
@@ -84,6 +80,14 @@ MailSimpleDisplayWidget::MailSimpleDisplayWidget(QWidget *parent):QWidget(parent
     connect(resetSender,&QPushButton::clicked,this,[this]{senderFilterInput->clear();filter.sender.clear();loaded=qBound(1,ConfigManager::getInstance()->getMailBasical().initialNumber,1000);reload();senderFilterInput->setFocus();});
     connect(MailManager::getInstance(),&MailManager::changed,this,&MailSimpleDisplayWidget::reload);
     connect(tabs,&QTabBar::currentChanged,this,&MailSimpleDisplayWidget::reload);
+    connect(rows,&QTreeWidget::currentItemChanged,this,[this](QTreeWidgetItem *current,QTreeWidgetItem *){
+        for(int i=0;i<rows->topLevelItemCount();++i){
+            auto *row=rows->topLevelItem(i);
+            if(auto *actions=rows->itemWidget(row,2))actions->setVisible(row==current);
+        }
+        rows->viewport()->update();
+    });
+    connect(rows,&QTreeWidget::itemEntered,this,[this](QTreeWidgetItem *item,int){rows->setCurrentItem(item);});
     connect(refresh,&QPushButton::clicked,this,[this]{refresh->setEnabled(false);emit refreshRequest();});
     connect(history,&QPushButton::clicked,this,&MailSimpleDisplayWidget::historyRequest);
     connect(more,&QPushButton::clicked,this,[this]{loaded+=ConfigManager::getInstance()->getMailBasical().earlierNumber;reload();});
@@ -147,6 +151,7 @@ void MailSimpleDisplayWidget::reload(){
             connect(remove,&QPushButton::clicked,this,[mail]{MailManager::getInstance()->deleteMail(mail.ownerEmail,mail.uid);});
         }
         rows->setItemWidget(row,2,actions);
+        actions->setVisible(row==rows->currentItem());
         if(id==selection)rows->setCurrentItem(row);
     }
     rows->verticalScrollBar()->setValue(scroll);
