@@ -228,7 +228,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　M · 六页静态检查，退出码为 0。
   - **人工验收标准**　① 六项显示 +5，下方能读完六项。② 切月选日同步刷新，今日圆不跟着移动。
 
-- [ ] Step 3.8: 邮件工具栏（M11）
+- [x] Step 3.8: 邮件工具栏（M11）
   - **HTML Demo 参考**　[report/miniprogram.html](../report/miniprogram.html)　`mailPage() · .tools .segments`
   - **目标文件**　`miniprogram/pages/mail/index.wxml`、`miniprogram/pages/mail/index.wxss`
   - **实现指南**　T1–T3、T5。全部、未读、收藏、已删四段占一行。选中用琥珀柔底，不再预留筛选占位。保留 switchCat 及原分类值，隐藏额外筛选。

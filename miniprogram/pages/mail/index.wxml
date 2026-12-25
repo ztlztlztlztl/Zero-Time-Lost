@@ -1,12 +1,12 @@
 <view class="page">
-  <view class="row" style="margin-bottom:16rpx;">
-    <view class="tabs" style="margin-bottom:0;">
-      <view class="tab {{category === 'all' ? 'tab-active' : ''}}" data-c="all" bindtap="switchCat">全部</view>
-      <view class="tab {{category === 'unread' ? 'tab-active' : ''}}" data-c="unread" bindtap="switchCat">未读</view>
-      <view class="tab {{category === 'starred' ? 'tab-active' : ''}}" data-c="starred" bindtap="switchCat">收藏</view>
-      <view class="tab {{category === 'deleted' ? 'tab-active' : ''}}" data-c="deleted" bindtap="switchCat">已删</view>
+  <view class="mail-tools">
+    <view class="mail-segments">
+      <view class="mail-segment {{category === 'all' ? 'mail-segment-active' : ''}}" data-c="all" bindtap="switchCat" hover-class="mail-segment-pressed">全部</view>
+      <view class="mail-segment {{category === 'unread' ? 'mail-segment-active' : ''}}" data-c="unread" bindtap="switchCat" hover-class="mail-segment-pressed">未读</view>
+      <view class="mail-segment {{category === 'starred' ? 'mail-segment-active' : ''}}" data-c="starred" bindtap="switchCat" hover-class="mail-segment-pressed">收藏</view>
+      <view class="mail-segment {{category === 'deleted' ? 'mail-segment-active' : ''}}" data-c="deleted" bindtap="switchCat" hover-class="mail-segment-pressed">已删</view>
     </view>
-    <button class="btn btn-sm" bindtap="toggleMuted">{{includeMuted ? '隐藏静音' : '显示静音'}}</button>
+    <button hidden="{{true}}" class="btn btn-sm" bindtap="toggleMuted">{{includeMuted ? '隐藏静音' : '显示静音'}}</button>
   </view>
 
   <view wx:for="{{messages}}" wx:key="id" class="card" data-idx="{{index}}" bindtap="openMail">
