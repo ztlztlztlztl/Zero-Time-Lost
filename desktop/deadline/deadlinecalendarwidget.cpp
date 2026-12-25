@@ -286,7 +286,7 @@ class CalendarGridWidget : public QTableWidget {
             const auto fill = UiPalette::tint(accent, selected || hovered ? .24 : .12);
             const auto border = selected || hovered ? accent : UiPalette::tint(accent, .45);
             p.setPen(QPen(border, selected ? 2 : 1));
-            p.setBrush(fill);
+            p.setBrush(collapsed ? QBrush(fill, Qt::BDiagPattern) : QBrush(fill));
             p.drawRoundedRect(blk.rect, 5, 5);
             p.setPen(Qt::NoPen);
             p.setBrush(accent);
@@ -300,9 +300,9 @@ class CalendarGridWidget : public QTableWidget {
             const QString timeStr = collapsed ? clock(blk.startMin) + "–" + clock(blk.endMin)
                 : o.isInterval() ? o.start.toLocalTime().toString("HH:mm") + "–" + o.due.toLocalTime().toString("HH:mm")
                                  : o.due.toLocalTime().toString("HH:mm");
-            const QString title = collapsed ? QString("%1 项").arg(blk.indexes.size())
+            const QString title = collapsed ? QString("+%1 重叠").arg(blk.indexes.size() - 1)
                 : (o.done ? QString("✓ ") : o.paused ? QString("暂停 · ") : QString()) + o.title;
-            const QRect textR = blk.rect.adjusted(7, 3, -5, -3);
+            const QRect textR = blk.rect.adjusted(7, 3, -21, -3);
             const int lineHeight = QFontMetrics(font()).height();
             if (textR.height() >= 2 * lineHeight) {
                 p.drawText(QRect(textR.left(), textR.top(), textR.width(), lineHeight), Qt::AlignLeft | Qt::AlignVCenter,
@@ -313,8 +313,45 @@ class CalendarGridWidget : public QTableWidget {
                 p.drawText(QRect(textR.left(), textR.top() + lineHeight, textR.width(), lineHeight), Qt::AlignLeft | Qt::AlignVCenter,
                            p.fontMetrics().elidedText(timeStr, Qt::ElideRight, textR.width()));
             } else {
+                const QString compactText = collapsed ? QString("+%1 重叠").arg(blk.indexes.size() - 1)
+                    : blk.rect.width() < 92 ? timeStr : timeStr + " " + title;
                 p.drawText(textR, Qt::AlignLeft | Qt::AlignVCenter,
-                           p.fontMetrics().elidedText(collapsed ? title : timeStr + " " + title, Qt::ElideRight, textR.width()));
+                           p.fontMetrics().elidedText(compactText, Qt::ElideRight, textR.width()));
+            }
+
+            if (!collapsed && o.isDDL()) {
+                const QRect checkRect(blk.rect.right() - 15, blk.rect.top() + 3, 12, 12);
+                p.setPen(QPen(o.done ? accent : UiPalette::Muted, 1));
+                p.setBrush(o.done ? accent : UiPalette::Base);
+                p.drawRoundedRect(checkRect, 2, 2);
+                if (o.done) {
+                    p.setPen(QPen(UiPalette::Text, 1.5));
+                    p.drawLine(checkRect.left() + 3, checkRect.center().y(), checkRect.left() + 5, checkRect.bottom() - 3);
+                    p.drawLine(checkRect.left() + 5, checkRect.bottom() - 3, checkRect.right() - 2, checkRect.top() + 3);
+                }
+            }
+        }
+
+        // Deadline count pills follow their due minute and keep a reserved right rail.
+        for (int col = 0; col < 7; ++col) {
+            const auto date = owner->grid->horizontalHeaderItem(col)->data(Qt::UserRole).toDate();
+            QMap<int, QList<int>> deadlines;
+            for (int i = 0; i < owner->displayed.size(); ++i) {
+                const auto &item = owner->displayed[i];
+                if (item.isDDL() && !item.deleted && item.due.toLocalTime().date() == date && CalendarRules::matches(item, owner->filter))
+                    deadlines[minutes(item.due)].append(i);
+            }
+            for (auto it = deadlines.cbegin(); it != deadlines.cend(); ++it) {
+                const int minute = it.key();
+                const int x = columnViewportPosition(col) + qMax(2, columnWidth(col) - 52);
+                const int y = owner->yForMinute(minute) - 9;
+                const QRect pill(x, y, qMin(48, columnWidth(col) - 4), 18);
+                p.setPen(QPen(UiPalette::tint(UiPalette::Calendar, .55), 1));
+                p.setBrush(UiPalette::color("#1b2028"));
+                p.drawRoundedRect(pill, 8, 8);
+                p.setPen(UiPalette::Calendar);
+                p.setFont(QFont(font().family(), 8, QFont::DemiBold));
+                p.drawText(pill, Qt::AlignCenter, QString("◆ %1 截止").arg(it.value().size()));
             }
         }
 
@@ -706,7 +743,7 @@ void DeadlineCalendarWidget::rebuildWeekBlocks() {
                 continue;
             const int sm = o.isInterval() ? minutes(o.start) : minutes(o.due);
             const int em = o.isInterval() ? qMax(sm + 15, minutes(o.due)) : sm;
-            const int minHeight = QFontMetrics(grid->font()).height() + 10;
+            const int minHeight = qMax(22, QFontMetrics(grid->font()).height() + 10);
             const int dayBottom = yForMinute(1440) - 2;
             const int top = qMin(yForMinute(sm) + 1, dayBottom - minHeight);
             const int bottom = qMin(dayBottom, qMax(top + minHeight, yForMinute(em) - 1));
@@ -720,7 +757,7 @@ void DeadlineCalendarWidget::rebuildWeekBlocks() {
             return a.displayIndex < b.displayIndex;
         });
         const int colX = grid->columnViewportPosition(col);
-        const int available = qMax(1, grid->columnWidth(col) - 24);
+        const int available = qMax(1, grid->columnWidth(col) - 76);
         const int minWidth = qMax(60, QFontMetrics(grid->font()).horizontalAdvance("00:00") + 16);
         const auto &blocks = byCol[col];
         // Pack connected overlap groups using actual pixel extents, including minimum text height.
@@ -742,8 +779,8 @@ void DeadlineCalendarWidget::rebuildWeekBlocks() {
                     laneEnds[lane] = b.bottom;
                 b.lane = lane;
             }
-            const int laneWidth = available / laneEnds.size();
-            if (laneEnds.size() > 1 && laneWidth - 3 < minWidth) {
+            const int laneWidth = available / qMin(2, laneEnds.size());
+            if (laneEnds.size() > 2 || (laneEnds.size() > 1 && laneWidth - 3 < minWidth)) {
                 QList<int> ids;
                 int startMinute = 1440, endMinute = 0;
                 for (int k = begin; k < end; ++k) {
@@ -751,8 +788,17 @@ void DeadlineCalendarWidget::rebuildWeekBlocks() {
                     startMinute = qMin(startMinute, blocks[k].startMin);
                     endMinute = qMax(endMinute, blocks[k].endMin);
                 }
-                weekBlocks.append({ids.first(), col, date, startMinute, endMinute,
-                    QRect(colX + 4, blocks[begin].top, available - 3, bottom - blocks[begin].top), ids});
+                if (ids.size() > 2) {
+                    const auto &first = blocks[begin];
+                    weekBlocks.append({first.displayIndex, col, date, first.startMin, first.endMin,
+                        QRect(colX + 4, first.top, laneWidth - 3, first.bottom - first.top), {first.displayIndex}});
+                    ids.removeFirst();
+                    weekBlocks.append({ids.first(), col, date, startMinute, endMinute,
+                        QRect(colX + 4 + laneWidth, blocks[begin].top, laneWidth - 3, bottom - blocks[begin].top), ids});
+                } else {
+                    weekBlocks.append({ids.first(), col, date, startMinute, endMinute,
+                        QRect(colX + 4, blocks[begin].top, available - 3, bottom - blocks[begin].top), ids});
+                }
             } else {
                 for (int k = begin; k < end; ++k) {
                     const auto &b = blocks[k];
@@ -930,6 +976,35 @@ bool DeadlineCalendarWidget::eventFilter(QObject *object, QEvent *event) {
             DragMode candidateMode = DragNone;
             if (!monthView) {
                 rebuildWeekBlocks();
+                for (int col = 0; col < 7; ++col) {
+                    const auto date = grid->horizontalHeaderItem(col)->data(Qt::UserRole).toDate();
+                    QMap<int, QList<int>> deadlines;
+                    for (int i = 0; i < displayed.size(); ++i) {
+                        const auto &item = displayed[i];
+                        if (item.isDDL() && !item.deleted && item.due.toLocalTime().date() == date && CalendarRules::matches(item, filter))
+                            deadlines[minutes(item.due)].append(i);
+                    }
+                    for (auto it = deadlines.cbegin(); it != deadlines.cend(); ++it) {
+                        const int x = grid->columnViewportPosition(col) + qMax(2, grid->columnWidth(col) - 52);
+                        const QRect pill(x, yForMinute(it.key()) - 9, qMin(48, grid->columnWidth(col) - 4), 18);
+                        if (pill.contains(pos)) {
+                            showItems(it.value(), grid->viewport()->mapToGlobal(pos));
+                            return true;
+                        }
+                    }
+                }
+                for (const auto &blk : weekBlocks) {
+                    if (blk.indexes.size() != 1)
+                        continue;
+                    const auto item = displayed.value(blk.displayIndex);
+                    if (!item.isDDL() || item.done)
+                        continue;
+                    const QRect checkRect(blk.rect.right() - 15, blk.rect.top() + 3, 12, 12);
+                    if (checkRect.contains(pos)) {
+                        emit completeRequested(item);
+                        return true;
+                    }
+                }
                 for (const auto &blk : weekBlocks) {
                     if (blk.rect.contains(pos)) {
                         if (blk.indexes.size() > 1) {
