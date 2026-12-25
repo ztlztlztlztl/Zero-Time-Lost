@@ -42,11 +42,12 @@ public:
 protected:
     void paintEvent(QPaintEvent *) override {
         QPainter painter(this);
-        for(const auto &identity:{active,preview}){
-            if(!endpoints.contains(identity)||endpoints[identity].size()!=2)continue;
-            const auto nodes=endpoints[identity];const QPoint a=nodes[0]->mapTo(this,QPoint(10,24)),b=nodes[1]->mapTo(this,QPoint(10,24));
-            painter.fillRect(QRect(QPoint(a.x()+8,qMin(a.y(),b.y())),QPoint(width(),qMax(a.y(),b.y()))),UiPalette::tint(UiPalette::CalendarInterval));
-            painter.setPen(QPen(UiPalette::CalendarInterval,3));painter.drawLine(a,b);
+        for(auto it=endpoints.cbegin();it!=endpoints.cend();++it){
+            if(it.value().size()!=2)continue;
+            const auto nodes=it.value();const QPoint a=nodes[0]->mapTo(this,QPoint(10,24)),b=nodes[1]->mapTo(this,QPoint(10,24));
+            const bool highlighted=it.key()==active||it.key()==preview;
+            painter.setPen(QPen(highlighted?UiPalette::CalendarInterval:UiPalette::tint(UiPalette::CalendarInterval,.65),highlighted?3:2));
+            painter.drawLine(a,b);
         }
     }
 };
@@ -95,7 +96,12 @@ public:
 protected:
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);p.setRenderHint(QPainter::Antialiasing);p.setPen(QPen(UiPalette::tint(UiPalette::Calendar,.42),1));p.drawLine(10,0,10,height());
-        p.setBrush(UiPalette::color("#101216"));p.setPen(QPen(UiPalette::color("#81868e"),1.2));p.drawEllipse(QPointF(10,24),4,4);
+        const bool interval=property("interval").toBool();const bool end=property("endpoint").toString()=="end";
+        const bool highlighted=property("pairActive").toBool();
+        const qreal radius=highlighted?5.52:4.0;
+        p.setPen(QPen(interval?UiPalette::Calendar:UiPalette::color("#81868e"),1.4));
+        p.setBrush(interval&&!end?UiPalette::Calendar:UiPalette::color("#101216"));
+        p.drawEllipse(QPointF(10,24),radius,radius);
     }
 };
 }
@@ -126,6 +132,12 @@ void DeadlineAgendaWidget::updateHighlight(){
     }
     for(auto widget:findChildren<QWidget*>("ddlDateGroup")){
         auto group=static_cast<DayGroup*>(widget);group->active=active;group->preview=selectedIdentity.isEmpty()?QString():preview;group->setProperty("activeIdentity",active);group->setProperty("hoverIdentity",preview);
+        for(auto node:group->findChildren<QWidget*>()){
+            if(!node->property("endpoint").isValid())continue;
+            const auto identity=node->property("identity").toString();
+            node->setProperty("pairActive",identity==active||identity==preview);
+            node->update();
+        }
         group->update();
     }
 }
@@ -242,14 +254,19 @@ void DeadlineAgendaWidget::render(){
                 auto empty=new QLabel(property("loading").toBool()?"正在加载日程…":filtered?"当天没有匹配的事务":"当天没有事务");empty->setObjectName("ddlDayEmpty");empty->setProperty("role","muted");empty->setMinimumHeight(64);empty->setContentsMargins(80,0,0,0);entries->addWidget(empty);
             }
             QList<Entry> nodes;for(const auto &o:it.value()){
-                if(o.isInterval()){nodes.append({o,o.start,false});nodes.append({o,o.due,true});}else nodes.append({o,o.due,false});
+                if(o.isInterval()){
+                    const auto start=o.start.toLocalTime();
+                    const auto due=o.due.toLocalTime();
+                    const auto visibleStart=start<now&&now<due?now:o.start;
+                    nodes.append({o,visibleStart,false});nodes.append({o,o.due,true});
+                }else nodes.append({o,o.due,false});
             }
             std::stable_sort(nodes.begin(),nodes.end(),[](const auto &a,const auto &b){return a.time<b.time;});
             for(const auto &entry:nodes){const auto &o=entry.item;
-                if(!boundaryAdded&&date==now.date()&&entry.time.isValid()&&entry.time>now)entries->addWidget(makeBoundary());
+                if(!boundaryAdded&&date==now.date()&&entry.time.isValid()&&entry.time>=now)entries->addWidget(makeBoundary());
                 auto row=new QHBoxLayout;row->setSpacing(10);
                 auto time=new QLabel(entry.time.isValid()?entry.time.toLocalTime().toString("HH:mm"):"—");time->setFixedWidth(44);time->setAlignment(Qt::AlignRight|Qt::AlignTop);time->setContentsMargins(0,14,0,0);time->setProperty("role","muted");row->addWidget(time);
-                auto dot=new TimelineDot;row->addWidget(dot);if(o.isInterval())group->endpoints[o.identity()].append(dot);
+                auto dot=new TimelineDot;dot->setProperty("interval",o.isInterval());dot->setProperty("endpoint",entry.end?"end":"start");dot->setProperty("identity",o.identity());row->addWidget(dot);if(o.isInterval())group->endpoints[o.identity()].append(dot);
                 auto card=new AgendaCard;card->setObjectName("ddlAgendaCard");card->setProperty("taskId",o.taskId);card->setProperty("occurrenceKey",o.key);card->setProperty("title",o.title);card->setProperty("done",o.done);card->setProperty("due",o.due);
                 card->setProperty("interval",o.isInterval());card->setProperty("identity",o.identity());card->setProperty("endpoint",o.isInterval()?(entry.end?"end":"start"):"ddl");card->selected=selectedIdentity==o.identity();card->setProperty("selected",card->selected);
                 card->setAccessibleName(o.title);card->setToolTip("单击选择，双击查看详情");card->setCursor(Qt::PointingHandCursor);card->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Preferred);

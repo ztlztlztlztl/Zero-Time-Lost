@@ -373,7 +373,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 周翻页与日期范围一致。② 今天回到当前周期，窄窗按钮均可达。
 
-- [ ] Step 5.2: 日程主轴（Q15）
+- [x] Step 5.2: 日程主轴（Q15）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`agenda() · .axis-row / .axis-node / .pair-active`
   - **目标文件**　`desktop/deadline/deadlineagendawidget.cpp`
   - **实现指南**　T3–T5。按 T4 将单线、双线与首尾圆心连续连接。正在进行的起始卡排在现在线后，结束按实际时间排列，成对悬停放大，编辑仅文字变色。使用同一实例键关联两端，保留 setOccurrences、焦点与完成信号。
