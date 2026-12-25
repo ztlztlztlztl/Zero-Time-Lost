@@ -214,9 +214,9 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　M · 六页静态检查，退出码为 0。
   - **人工验收标准**　① 切换日程与月历时高亮正确。② 两种视图都没有新增或筛选入口。
 
-- [ ] Step 3.6: 日程列表（M08）
+- [x] Step 3.6: 日程列表（M08）
   - **HTML Demo 参考**　[report/miniprogram.html](../report/miniprogram.html)　`agenda() · .axis-col / .mp-cal-card / .mp-end-tick`
-  - **目标文件**　`miniprogram/pages/calendar/index.wxml`、`miniprogram/pages/calendar/index.wxss`、`miniprogram/pages/calendar/index.js`（仅本地显示状态）
+  - **目标文件**　`miniprogram/pages/calendar/index.wxml`、`miniprogram/pages/calendar/index.wxss`、`miniprogram/pages/calendar/index.js`（经确认先补齐实例只读详情交互，再调整本地显示状态；保留原 API 与写操作处理器）
   - **实现指南**　T3–T5。逾期单独分组。按 T4 画贯穿圆心的单轴与双线，结束行弱化，重叠区间保留时间。删除靠右，完成框只给 DDL。保留 loadAgenda、completeItem、deleteItem 与原实例键。 前置 G。
   - **自动化检查**　M · 六页静态检查，退出码为 0。
   - **人工验收标准**　① 两个交叉区间共用一条轴，结束节点可区分。② 勾选只完成目标实例，删除不触发详情。

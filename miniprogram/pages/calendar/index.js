@@ -7,12 +7,68 @@ const shanghaiDate = (date) => {
 
 const today = shanghaiDate(new Date());
 
+const agendaPairKey = (item) => JSON.stringify([item.taskId, item.key || '', item.identity]);
+const agendaTimeText = (value) => value ? value.slice(0, 16).replace('T', ' ') : '';
+const formatAgendaItem = (item) => {
+  const displayType = item.type || 'ddl';
+  const startText = agendaTimeText(item.start);
+  const dueText = agendaTimeText(item.due);
+  return Object.assign({}, item, {
+    displayType,
+    typeText: displayType === 'interval' ? '区间事务' : displayType === 'label' ? '全天标签' : 'DDL',
+    startText,
+    dueText,
+    timeText: displayType === 'interval'
+      ? (startText && dueText ? `${startText} — ${dueText}` : startText ? `${startText} 开始` : dueText ? `${dueText} 结束` : '')
+      : displayType === 'label' ? '全天标签' : dueText ? `${dueText} 截止` : '',
+    canComplete: displayType === 'ddl' && !item.done
+  });
+};
+
+// Display nodes retain the original occurrence; neither endpoint creates a new instance.
+const buildAgendaRows = (items) => {
+  const nodes = [];
+  const ranges = items.filter((item) => item.displayType === 'interval' &&
+    item.start && item.due && Date.parse(item.start) < Date.parse(item.due));
+  items.forEach((item, order) => {
+    const pairKey = agendaPairKey(item);
+    const tracked = ranges.indexOf(item) !== -1;
+    const overlapping = tracked && ranges.some((other) => other !== item &&
+      Date.parse(other.start) < Date.parse(item.due) && Date.parse(item.start) < Date.parse(other.due));
+    const add = (kind, time) => nodes.push({
+      item, pairKey, kind, order, tracked, overlapping,
+      nodeKey: JSON.stringify([pairKey, kind]),
+      timeText: agendaTimeText(time),
+      sortTime: time && Number.isFinite(Date.parse(time)) ? Date.parse(time) : Number.MAX_SAFE_INTEGER
+    });
+    if (item.displayType === 'interval') {
+      add('start', item.start || item.due);
+      if (tracked) add('end', item.due);
+    } else {
+      add(item.displayType === 'label' ? 'tag' : 'ddl', item.due);
+    }
+  });
+  const rank = { end: 0, start: 1, ddl: 2, tag: 3 };
+  nodes.sort((a, b) => (a.sortTime - b.sortTime) || rank[a.kind] - rank[b.kind] || a.order - b.order);
+  const running = new Set();
+  const stroke = () => running.size > 1 ? 'overlap' : running.size ? 'busy' : 'idle';
+  return nodes.map((node, index) => {
+    const topLine = index ? stroke() : 'none';
+    if (node.tracked && node.kind === 'start') running.add(node.pairKey);
+    if (node.kind === 'end') running.delete(node.pairKey);
+    return Object.assign({}, node, { topLine, bottomLine: index === nodes.length - 1 ? 'none' : stroke() });
+  });
+};
+
 Page({
   data: {
     view: 'agenda',
     overdue: [],
+    overdueRows: [],
     groups: [],
     agendaError: '',
+    detailItem: null,
+    activePairKey: '',
     year: Number(today.slice(0, 4)),
     month: Number(today.slice(5, 7)),
     cells: [],
@@ -41,23 +97,34 @@ Page({
   async loadAgenda() {
     try {
       const res = await api.getAgenda(false);
-      const fmt = (it) => Object.assign({}, it, { dueText: it.due ? it.due.slice(0, 16).replace('T', ' ') : '' });
       const byDate = new Map();
       (res.upcoming || []).forEach((item) => {
         const date = item.date;
         if (!date) return;
         if (!byDate.has(date)) byDate.set(date, []);
-        byDate.get(date).push(fmt(item));
+        byDate.get(date).push(formatAgendaItem(item));
       });
-      const groups = Array.from(byDate, ([date, items]) => ({ date, items }));
+      const groups = Array.from(byDate, ([date, items]) => ({ date, items, rows: buildAgendaRows(items) }));
+      const overdue = (res.overdue || []).map(formatAgendaItem);
       this.setData({
-        overdue: (res.overdue || []).map(fmt),
+        overdue,
+        overdueRows: buildAgendaRows(overdue),
         groups,
         agendaError: ''
       });
     } catch (err) {
       this.setData({ agendaError: err.message || '加载失败，请重试' });
     }
+  },
+  openDetail(e) {
+    const { id, key, identity } = e.currentTarget.dataset;
+    const items = this.data.overdue.concat(...this.data.groups.map((group) => group.items));
+    const item = items.find((entry) => String(entry.taskId) === String(id) &&
+      String(entry.key || '') === String(key || '') && String(entry.identity) === String(identity));
+    if (item) this.setData({ detailItem: item, activePairKey: agendaPairKey(item) });
+  },
+  closeDetail() {
+    this.setData({ detailItem: null, activePairKey: '' });
   },
   async loadMonth() {
     const { year, month } = this.data;
