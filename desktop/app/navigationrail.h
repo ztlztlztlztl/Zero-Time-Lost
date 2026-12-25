@@ -11,6 +11,7 @@ class NavigationRail : public QWidget {
     void setCurrent(int page);
     void setCompact(bool compact);
     bool isCompact() const { return compact; }
+    void setSummaryCounts(int unread, int pending);
     void setCloudStatus(const QString &message = {});
     int currentPage() const { return current; }
   signals:
@@ -24,10 +25,12 @@ class NavigationRail : public QWidget {
   private:
     void arrange();
     void settle();
+    void settleWidth();
     QList<QAbstractButton *> buttons;
     QAbstractButton *toggleButton = nullptr;
     QLabel *brand, *cloud;
     QVariantAnimation motion;
+    QVariantAnimation widthMotion;
     qreal selectionY = 108;
     int current = 0;
     bool compact = false;

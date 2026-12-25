@@ -193,7 +193,9 @@ void MainWindow::refreshHomeSummary(){
     const auto now=QDateTime::currentDateTime();QList<TaskOccurrence> context;
     for(const auto &o:app->ddl.occurrences(today,today))if(o.isLabel()||(o.isInterval()&&!o.paused&&o.issue.isEmpty()&&o.start<=now&&now<o.due))context.append(o);
     home->setCalendarItems(context);
-    home->setSummary(today,counts.today,counts.tomorrow,counts.overdue,MailManager::getInstance()->unreadCount(),counts.available);
+    const int unread=MailManager::getInstance()->unreadCount();
+    home->setSummary(today,counts.today,counts.tomorrow,counts.overdue,unread,counts.available);
+    navigation->setSummaryCounts(unread,counts.today+counts.overdue);
 }
 void MainWindow::lock(){
     app->notes.lock();activity.restart();

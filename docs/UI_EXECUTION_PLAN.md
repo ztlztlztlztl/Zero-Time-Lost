@@ -127,7 +127,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 宽态品牌不遮折叠键。② 收起后仍能展开。
 
-- [ ] Step 1.5: 导航轨道（Q04）
+- [x] Step 1.5: 导航轨道（Q04）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`.side-nav .side-item / .side-badge / .side-footer`
   - **目标文件**　`desktop/app/navigationrail.cpp`、`desktop/app/navigationrail.h`、`desktop/mainwindow.cpp`
   - **实现指南**　T3–T5。展开时 Mail、Calendar 显示非零数量，收起到 64px 时只在图标右上角画对应色点。展开宽 204px，200ms 过渡，选中项加 3px 竖线，保留底部同步状态。复用 MainWindow::refreshHomeSummary 的全账号未读与待办，保留页面切换与同步信号。

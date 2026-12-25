@@ -8,7 +8,7 @@
 namespace {
 class RailBrand : public QLabel {
   public:
-    bool compact = false;
+    qreal expanded = 1;
     explicit RailBrand(QWidget *parent) : QLabel(parent) {
         setAccessibleName("Z.T.L");
         setAttribute(Qt::WA_TransparentForMouseEvents);
@@ -29,7 +29,7 @@ class RailBrand : public QLabel {
         p.setPen(QColor(255, 255, 255, 13));
         p.drawRoundedRect(card, 10, 10);
 
-        const QRectF emblem(compact ? (width() - 30) / 2.0 : 8, 8, 30, 30);
+        const QRectF emblem(9 - expanded, 8, 30, 30);
         p.setPen(Qt::NoPen);
         for (int spread = 6; spread > 0; --spread) {
             p.setBrush(QColor(0, 0, 0, 5));
@@ -59,10 +59,11 @@ class RailBrand : public QLabel {
         p.setBrush(QColor("#62ace6")); p.drawEllipse(QPointF(18.5, 6.5), 1.4, 1.4);
         p.setBrush(QColor("#dfa96e")); p.drawEllipse(QPointF(5.5, 17.5), 1.4, 1.4);
         p.restore();
-        if (compact) return;
+        if (expanded <= 0) return;
+        p.setOpacity(expanded);
 
         // Reserve the existing toggle's full hit area at the right of the card.
-        const QRectF title(47, 8, width() - 83, 19);
+        const QRectF title(47, 8, qMax(0, width() - 83), 19);
         auto nameFont = font();
         nameFont.setPixelSize(15);
         nameFont.setWeight(QFont::Bold);
@@ -123,20 +124,40 @@ void drawNavIcon(QPainter &p, int index, const QRectF &bounds) {
 class NavButton : public QAbstractButton {
   public:
     int index;
+    int count = 0;
+    qreal expanded = 1;
     bool active = false, compact = false;
     NavButton(int index, const QString &name, QWidget *parent) : QAbstractButton(parent), index(index) {
         setText(name);setAccessibleName(name);setCursor(Qt::PointingHandCursor);setFocusPolicy(Qt::StrongFocus);
-        setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);setFixedHeight(48);
+        setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);setFixedHeight(38);
     }
   protected:
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);p.setRenderHint(QPainter::Antialiasing);
-        if(underMouse()&&!active){p.setPen(Qt::NoPen);p.setBrush(UiPalette::Surface);p.drawRoundedRect(rect().adjusted(0,1,0,-1),7,7);}
+        if(underMouse()&&!active){p.setPen(Qt::NoPen);p.setBrush(QColor(255,255,255,10));p.drawRoundedRect(rect(),8,8);}
         auto ink=UiPalette::pageAccent(index);ink.setAlpha(active||underMouse()?255:190);
         p.setPen(QPen(ink,1.5,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
-        drawNavIcon(p,index,QRectF(compact?(width()-22)/2:14,13,22,22));
-        p.setPen(active||underMouse()?UiPalette::Text:UiPalette::Muted);
-        if(!compact){auto f=font();f.setPixelSize(15);f.setWeight(active?QFont::DemiBold:QFont::Normal);p.setFont(f);p.drawText(rect().adjusted(48,0,-8,0),Qt::AlignVCenter|Qt::AlignLeft,text());}
+        const QRectF icon(15-4*expanded,10,18,18);
+        drawNavIcon(p,index,icon);
+        const auto accent=UiPalette::pageAccent(index);
+        qreal badgeWidth=0;
+        QFont badgeFont=QFontDatabase::systemFont(QFontDatabase::FixedFont);
+        badgeFont.setPointSizeF(10.5*72.0/96.0);
+        if(count>0&&!compact)badgeWidth=qMax(18,QFontMetrics(badgeFont).horizontalAdvance(QString::number(count))+12);
+        if(expanded>0){
+            p.save();p.setOpacity(expanded);
+            auto f=font();f.setPointSizeF(13.5*72.0/96.0);f.setWeight(QFont::Medium);p.setFont(f);
+            p.setPen(active||underMouse()?UiPalette::Text:QColor("#9ba3b0"));
+            const QRect label(40,0,qMax(0,width()-51-int(badgeWidth)-(badgeWidth>0?8:0)),height());
+            p.drawText(label,Qt::AlignVCenter|Qt::AlignLeft,QFontMetrics(f).elidedText(text(),Qt::ElideRight,label.width()));
+            if(badgeWidth>0&&width()-11-badgeWidth>icon.right()+11){
+                const QRectF badge(width()-11-badgeWidth,(height()-17)/2.0,badgeWidth,17);
+                p.setPen(Qt::NoPen);p.setBrush(UiPalette::tint(accent));p.drawRoundedRect(badge,8.5,8.5);
+                p.setFont(badgeFont);p.setPen(accent);p.drawText(badge,Qt::AlignCenter,QString::number(count));
+            }
+            p.restore();
+        }
+        if(count>0&&compact){p.setPen(Qt::NoPen);p.setBrush(accent);p.drawEllipse(QPointF(icon.right()+2,icon.top()-1),3.5,3.5);}
         if(hasFocus()){p.setPen(QPen(ink,1));p.setBrush(Qt::NoBrush);p.drawRoundedRect(rect().adjusted(2,2,-3,-3),5,5);}
     }
     void enterEvent(QEnterEvent *event) override {QAbstractButton::enterEvent(event);update();}
@@ -181,7 +202,7 @@ class RailToggleButton : public QAbstractButton {
 };
 }
 NavigationRail::NavigationRail(QWidget *parent):QWidget(parent) {
-    setObjectName("navigationRail");setFixedWidth(168);setAttribute(Qt::WA_StyledBackground,false);
+    setObjectName("navigationRail");setFixedWidth(204);setAttribute(Qt::WA_StyledBackground,false);
     brand=new RailBrand(this);brand->setObjectName("navigationBrand");
     toggleButton=new RailToggleButton(this);
     connect(toggleButton,&QAbstractButton::clicked,this,[this]{setCompact(!compact);emit compactToggled(compact);});
@@ -194,8 +215,12 @@ NavigationRail::NavigationRail(QWidget *parent):QWidget(parent) {
     }
     cloud=new QLabel(this);cloud->setObjectName("navigationCloudStatus");cloud->setTextFormat(Qt::PlainText);
     cloud->setStyleSheet("background:transparent;color:#A0A4AD;font-size:12px;");
-    motion.setDuration(180);motion.setEasingCurve(QEasingCurve::OutCubic);
+    QEasingCurve easing(QEasingCurve::BezierSpline);
+    easing.addCubicBezierSegment(QPointF(.2,.8),QPointF(.2,1),QPointF(1,1));
+    motion.setDuration(200);motion.setEasingCurve(easing);
     connect(&motion,&QVariantAnimation::valueChanged,this,[this](const QVariant &v){selectionY=v.toReal();update();});
+    widthMotion.setDuration(200);widthMotion.setEasingCurve(easing);
+    connect(&widthMotion,&QVariantAnimation::valueChanged,this,[this](const QVariant &v){setFixedWidth(v.toInt());});
     connect(CloudConnection::instance(),&CloudConnection::settingsChanged,this,[this]{
         cloudState=CloudState::Waiting;
         cloudMessage.clear();
@@ -205,18 +230,24 @@ NavigationRail::NavigationRail(QWidget *parent):QWidget(parent) {
     qApp->installEventFilter(this);setCloudStatus();arrange();setCurrent(0);
 }
 void NavigationRail::arrange() {
-    if (compact) {
-        brand->setGeometry(8, 16, 56, 78);
-        toggleButton->setGeometry(21, 60, 30, 30);
-    } else {
-        brand->setGeometry(10, 16, width() - 20, 76);
-        toggleButton->setGeometry(126, 27, 30, 30);
+    const qreal expanded=qBound(0.0,(width()-64)/140.0,1.0);
+    const int inset=qRound(8+2*expanded);
+    brand->setGeometry(inset,16,width()-2*inset,76);
+    static_cast<RailBrand*>(brand)->expanded=expanded;
+    brand->update();
+    const qreal toggleRise=qBound(0.0,(expanded-.4)/.6,1.0);
+    toggleButton->setGeometry(qRound(17+145*expanded),qRound(60-33*toggleRise),30,30);
+    for(int i=0;i<buttons.size();++i){
+        auto *button=static_cast<NavButton*>(buttons[i]);
+        button->setGeometry(inset,i==5?qMax(332,height()-106):108+i*42,width()-2*inset,38);
+        button->expanded=expanded;
+        button->update();
     }
-    for(int i=0;i<buttons.size();++i)buttons[i]->setGeometry(10,i==5?qMax(406,height()-114):108+i*58,width()-20,48);
-    cloud->setGeometry(compact?8:24,qMax(464,height()-52),width()-(compact?16:38),26);
-    settle();
+    cloud->setGeometry(compact?8:46,qMax(376,height()-52),width()-(compact?16:56),26);
+    if(motion.state()!=QAbstractAnimation::Running)settle();
 }
 void NavigationRail::settle(){motion.stop();if(buttons.isEmpty())return;selectionY=buttons[current]->y();update();}
+void NavigationRail::settleWidth(){widthMotion.stop();setFixedWidth(compact?64:204);arrange();}
 void NavigationRail::setCurrent(int page) {
     if(page<0||page>=buttons.size())return;
     current=page;
@@ -227,15 +258,27 @@ void NavigationRail::setCurrent(int page) {
 }
 void NavigationRail::setCompact(bool value) {
     if(compact==value)return;
-    compact=value;setFixedWidth(compact?72:168);
+    widthMotion.stop();
+    compact=value;
     for(auto item:buttons)static_cast<NavButton*>(item)->compact=compact;
     auto *toggle=static_cast<RailToggleButton*>(toggleButton);
     toggle->compact=compact;
     toggle->setToolTip(compact?"展开侧边栏":"收起侧边栏");
     toggle->update();
-    static_cast<RailBrand*>(brand)->compact=compact;
-    brand->update();
     arrange();setCloudStatus();
+    if(UiMotion::enabled()&&isVisible()){
+        widthMotion.setStartValue(width());widthMotion.setEndValue(compact?64:204);widthMotion.start();
+    }else settleWidth();
+}
+void NavigationRail::setSummaryCounts(int unread,int pending) {
+    const int counts[]={qMax(0,unread),qMax(0,pending)};
+    for(int i=0;i<2;++i){
+        auto *button=static_cast<NavButton*>(buttons[i+1]);
+        if(button->count==counts[i])continue;
+        button->count=counts[i];
+        button->setAccessibleDescription(counts[i]>0?QString::number(counts[i]):QString());
+        button->update();
+    }
 }
 void NavigationRail::setCloudStatus(const QString &message) {
     if(!CloudConnection::enabled()){
@@ -265,22 +308,36 @@ void NavigationRail::setCloudStatus(const QString &message) {
     }
     const auto color=cloudState==CloudState::Error||cloudState==CloudState::Conflict?UiPalette::Danger:UiPalette::Muted;
     cloud->setStyleSheet(QString("background:transparent;color:%1;font-size:12px;").arg(color.name()));
-    cloud->setText(compact?QString("云端"):text);
+    cloud->setText(compact?QString():text);
+    cloud->setAccessibleName(text);
     cloud->setToolTip(cloudMessage.isEmpty()?text:cloudMessage);
+    update();
 }
 void NavigationRail::paintEvent(QPaintEvent *) {
     QPainter p(this);p.setRenderHint(QPainter::Antialiasing);
-    p.fillRect(rect(),UiPalette::Base);
+    p.fillRect(rect(),QColor("#111318"));
     // Stationary, low-contrast flecks: no texture allocation or timer in work pages.
     p.setPen(QColor(180,180,190,7));for(int y=8;y<height();y+=19)for(int x=5;x<width()-2;x+=23)p.drawPoint(x+(y%5),y);
     p.setPen(UiPalette::Line);p.drawLine(width()-1,0,width()-1,height());
+    const qreal expanded=qBound(0.0,(width()-64)/140.0,1.0);
+    const int inset=qRound(8+2*expanded);
+    p.drawLine(inset,buttons[5]->y()-10,width()-inset,buttons[5]->y()-10);
+    const QColor syncColor=cloudState==CloudState::Healthy?QColor("#7bc482"):
+        cloudState==CloudState::Error||cloudState==CloudState::Conflict?UiPalette::Danger:
+        cloudState==CloudState::Waiting?QColor("#dfa96e"):UiPalette::Muted;
+    const QPointF syncDot(32-expanded,cloud->y()+13);
+    p.setPen(Qt::NoPen);
+    if(cloudState==CloudState::Healthy){
+        for(int radius=6;radius>3;--radius){auto glow=syncColor;glow.setAlpha(18);p.setBrush(glow);p.drawEllipse(syncDot,radius,radius);}
+    }
+    p.setBrush(syncColor);p.drawEllipse(syncDot,3.5,3.5);
     const auto accent=UiPalette::pageAccent(current);
-    p.setPen(Qt::NoPen);p.setBrush(UiPalette::tint(accent));p.drawRoundedRect(QRectF(10,selectionY,width()-20,48),7,7);
-    p.setBrush(accent);p.drawRoundedRect(QRectF(10,selectionY+15,3,18),1.5,1.5);
+    p.setBrush(UiPalette::tint(accent));p.drawRoundedRect(QRectF(inset,selectionY,width()-2*inset,38),8,8);
+    p.setBrush(accent);p.drawRoundedRect(QRectF(inset,selectionY+7,3,24),1.5,1.5);
 }
 void NavigationRail::resizeEvent(QResizeEvent *event){QWidget::resizeEvent(event);arrange();}
-void NavigationRail::hideEvent(QHideEvent *event){settle();QWidget::hideEvent(event);}
+void NavigationRail::hideEvent(QHideEvent *event){settle();settleWidth();QWidget::hideEvent(event);}
 bool NavigationRail::eventFilter(QObject *object,QEvent *event){
-    if(object==qApp&&event->type()==QEvent::DynamicPropertyChange&&static_cast<QDynamicPropertyChangeEvent*>(event)->propertyName()=="ztlAnimation"&&!UiMotion::enabled())settle();
+    if(object==qApp&&event->type()==QEvent::DynamicPropertyChange&&static_cast<QDynamicPropertyChangeEvent*>(event)->propertyName()=="ztlAnimation"&&!UiMotion::enabled()){settle();settleWidth();}
     return QWidget::eventFilter(object,event);
 }
