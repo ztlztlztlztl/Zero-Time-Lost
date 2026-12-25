@@ -256,7 +256,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　M · 六页静态检查，退出码为 0。
   - **人工验收标准**　① 三段均无写入口。② 切换类别仍能查看已同步内容。
 
-- [ ] Step 3.12: 纸条列表（M15）
+- [x] Step 3.12: 纸条列表（M15）
   - **HTML Demo 参考**　[report/miniprogram.html](../report/miniprogram.html)　`notesPage() · .tile.interval / nt===0`
   - **目标文件**　`miniprogram/pages/note/index.wxml`、`miniprogram/pages/note/index.wxss`、`miniprogram/pages/note/index.js`（仅本地显示状态）
   - **实现指南**　T1–T3、T5。白卡左绿线，标题、两行摘要、标签及时间分层。点击只读全文，保留原换行。复用原列表键和正文，不显示写入口。 前置 C。

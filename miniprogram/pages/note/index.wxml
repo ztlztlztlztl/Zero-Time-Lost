@@ -8,11 +8,15 @@
   </view>
 
   <view wx:if="{{tab === 'paper'}}">
-    <view class="card" wx:for="{{papers}}" wx:key="id">
-      <view class="row" style="margin-bottom:8rpx;">
-        <text style="font-weight:600;">{{item.title}}</text>
+    <view class="paper-card" wx:for="{{papers}}" wx:key="id" data-id="{{item.id}}" bindtap="togglePaper">
+      <view class="paper-title">{{item.title}}</view>
+      <view class="paper-body {{openPaperId === item.id ? 'paper-body-open' : 'paper-body-closed'}}">{{item.body}}</view>
+      <view class="paper-meta" wx:if="{{item.tags.length || item.timeLabel}}">
+        <view class="paper-tags" wx:if="{{item.tags.length}}">
+          <text class="paper-tag" wx:for="{{item.tags}}" wx:for-item="tag" wx:key="*this">{{tag}}</text>
+        </view>
+        <text class="paper-time" wx:if="{{item.timeLabel}}">{{item.timeLabel}}</text>
       </view>
-      <view class="muted" style="white-space:pre-wrap;">{{item.body}}</view>
     </view>
     <view wx:if="{{papers.length === 0}}" class="empty">暂无纸条</view>
   </view>

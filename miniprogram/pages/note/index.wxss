@@ -27,6 +27,70 @@
   color: var(--accent);
   font-size: 12px;
 }
+.paper-card {
+  box-sizing: border-box;
+  min-height: 224rpx;
+  margin-bottom: 18rpx;
+  padding: 22rpx 24rpx;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid #e4e8f0;
+  border-left: 6rpx solid var(--c-note, #6da353);
+  border-radius: 26rpx;
+}
+.paper-title {
+  margin-bottom: 10rpx;
+  color: var(--text-main, #181d26);
+  font-size: 28rpx;
+  font-weight: 600;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.paper-body {
+  color: var(--text-sub, #5b6473);
+  font-size: 26rpx;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.paper-body-closed {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.paper-body-open {
+  max-height: 60vh;
+  overflow-y: auto;
+}
+.paper-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-top: 16rpx;
+}
+.paper-tags {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 8rpx;
+  min-width: 0;
+}
+.paper-tag {
+  padding: 4rpx 12rpx;
+  border: 1px solid var(--c-note-border, #c5e0b8);
+  border-radius: 99rpx;
+  background: var(--c-note-soft, #f1f8ed);
+  color: var(--c-note, #6da353);
+  font-size: 22rpx;
+  line-height: 1.4;
+}
+.paper-time {
+  flex-shrink: 0;
+  color: var(--text-muted, #939ca9);
+  font-size: 22rpx;
+}
 .vault-banner {
   background: var(--accent-bg);
   border: 1px solid var(--border);

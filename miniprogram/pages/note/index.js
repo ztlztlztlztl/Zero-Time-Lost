@@ -12,6 +12,7 @@ Page({
   data: {
     tab: 'paper',
     papers: [],
+    openPaperId: '',
     bookmarks: [],
     vaultMeta: null,
     vaultTitles: [],
@@ -47,12 +48,32 @@ Page({
     if (this.data.tab === 'secret' && tab !== 'secret') getApp().lockVault();
     this.setData({ tab });
   },
+  togglePaper(e) {
+    const id = e.currentTarget.dataset.id;
+    this.setData({ openPaperId: this.data.openPaperId === id ? '' : id });
+  },
   async loadAll() {
     try {
       const [notesRes, vaultRes] = await Promise.all([api.getNotes(), api.getVaultCatalog()]);
       const all = notesRes.notes || [];
       this.setData({
-        papers: all.filter((n) => n.kind === 2),
+        papers: all.filter((n) => n.kind === 2).map((n) => {
+          const createdAt = n.createdAt;
+          let timeLabel = '';
+          if (createdAt) {
+            const timestamp = typeof createdAt === 'number'
+              ? (createdAt < 100000000000 ? createdAt * 1000 : createdAt)
+              : Date.parse(createdAt);
+            if (Number.isFinite(timestamp)) {
+              const date = new Date(timestamp);
+              timeLabel = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+            }
+          }
+          return Object.assign({}, n, {
+            tags: typeof n.tags === 'string' ? n.tags.split(',').map((tag) => tag.trim()).filter(Boolean) : [],
+            timeLabel
+          });
+        }),
         bookmarks: all.filter((n) => n.kind === 1),
         vaultMeta: vaultRes.meta || null,
         vaultTitles: vaultRes.items || []
