@@ -335,12 +335,13 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 滚到底部两个操作区仍可见。② 切换分类后能继续加载，失败不刷新成功时间。
 
-- [BLOCKED: 缺少发件人过滤字段/API] Step 4.6: 发件人筛选行（Q10）
+- [x] Step 4.6: 发件人筛选行（Q10）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`mailPage() · query / 发件人`
-  - **目标文件**　`desktop/mail/mailsimpledisplaywidget.cpp`、`desktop/mail/mailstyle.h`
-  - **实现指南**　T1–T3、T5。筛选按钮选中后展开内联输入、应用和重置，其他模块的筛选保持原布局。沿用 openFilter 和 toggleFilter，限定 Mail 实例。 前置 B。
+  - **目标文件**　`desktop/mail/mailsimpledisplaywidget.cpp`、`desktop/mail/mailsimpledisplaywidget.h`、`desktop/mail/mailstyle.h`、`desktop/manager/mailmanager.cpp`、`desktop/manager/mailmanager.h`、`desktop/help/advancedfilter.h`
+  - **实现指南**　T1–T3、T5。筛选按钮选中后展开内联输入、应用和重置，其他模块的筛选保持原布局。沿用 openFilter 和 toggleFilter，限定 Mail 实例。将发件人条件单独传给 MailManager::queryFiltered，并在本地查询分页前应用，保留主题关键词筛选语义。 前置 B。
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 相同词只在主题出现时不命中。② 清空条件后回原分类。
+  - **补充意见**　`MailMessage.from` 与桌面本地邮件记录中的发件人字段已存在，当前查询也在分页前组合分类、账号和主题条件，因此无需新增服务端字段或 API。发件人条件应与主题关键词分开，确保发件人筛选只检查发件人，并在结果分页前生效。
 
 - [ ] Step 4.7: 邮件摘要行（Q11）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`mailPage() · .mailrow.chosen / .stamp / .quick`
@@ -634,6 +635,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **实现指南**　T1–T3、T5。托盘和自启动用灰蓝开关行。目录、完整备份、恢复和统计独立成组。保留托盘、自启、目录、备份及恢复槽。
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 打开目录仍定位原位置。② 取消恢复不更改文件。
+
 
 
 

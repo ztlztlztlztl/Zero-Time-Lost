@@ -4,7 +4,7 @@
 #include "mailaccountmanager.h"
 #include <QWidget>
 #include <QSet>
-class QTreeWidget;class QTabBar;class QPushButton;class QLineEdit;class QComboBox;class QLabel;
+class QTreeWidget;class QTabBar;class QPushButton;class QLineEdit;class QComboBox;class QLabel;class QWidget;
 class MailSimpleDisplayWidget:public QWidget{
     Q_OBJECT
 public:
@@ -24,6 +24,8 @@ private:
     QPushButton *refresh,*more;
     AdvancedFilter filter;
     QPushButton *filterButton;
+    QWidget *senderFilterRow;
+    QLineEdit *senderFilterInput;
     void toggleFilter();
     void openFilter();
     QLabel *empty;

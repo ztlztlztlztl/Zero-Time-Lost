@@ -59,6 +59,13 @@ MailSimpleDisplayWidget::MailSimpleDisplayWidget(QWidget *parent):QWidget(parent
     top->addLayout(heading);
     tabs=new QTabBar;tabs->setObjectName("mailTabs");for(const auto &label:{"全部","未读","收藏","已删除"})tabs->addTab(label);
     top->addWidget(tabs);addPageHeader(layout,"Mail",top);
+    senderFilterRow=new QWidget;senderFilterRow->setObjectName("mailSenderFilter");
+    auto senderLayout=new QHBoxLayout(senderFilterRow);senderLayout->setContentsMargins(10,8,10,8);senderLayout->setSpacing(8);
+    senderFilterInput=new QLineEdit;senderFilterInput->setObjectName("mailSenderInput");senderFilterInput->setPlaceholderText("按发件人筛选");
+    auto applySender=new MailStyle::Button("应用",true);applySender->setObjectName("mailSenderApply");
+    auto resetSender=new MailStyle::Button("重置",true);resetSender->setObjectName("mailSenderReset");
+    senderLayout->addWidget(senderFilterInput,1);senderLayout->addWidget(applySender);senderLayout->addWidget(resetSender);
+    layout->insertWidget(1,senderFilterRow);senderFilterRow->hide();
     rows=new QTreeWidget;rows->setObjectName("mailRows");rows->setRootIsDecorated(false);rows->setAlternatingRowColors(true);rows->setMouseTracking(true);
     rows->setItemDelegate(new MailDelegate(rows));rows->setHeaderLabels({"邮件","时间","操作"});rows->setSelectionMode(QAbstractItemView::SingleSelection);
     rows->setSelectionBehavior(QAbstractItemView::SelectRows);rows->setEditTriggers(QAbstractItemView::NoEditTriggers);rows->setUniformRowHeights(true);
@@ -72,6 +79,9 @@ MailSimpleDisplayWidget::MailSimpleDisplayWidget(QWidget *parent):QWidget(parent
     loaded=qBound(1,ConfigManager::getInstance()->getMailBasical().initialNumber,1000);
     connect(MailAccountManager::getInstance(),&MailAccountManager::mailAccountChanged,this,&MailSimpleDisplayWidget::reload);
     connect(filterButton,&QPushButton::clicked,this,&MailSimpleDisplayWidget::toggleFilter);
+    connect(applySender,&QPushButton::clicked,this,[this]{filter.sender=senderFilterInput->text().trimmed();loaded=qBound(1,ConfigManager::getInstance()->getMailBasical().initialNumber,1000);reload();});
+    connect(senderFilterInput,&QLineEdit::returnPressed,applySender,&QPushButton::click);
+    connect(resetSender,&QPushButton::clicked,this,[this]{senderFilterInput->clear();filter.sender.clear();loaded=qBound(1,ConfigManager::getInstance()->getMailBasical().initialNumber,1000);reload();senderFilterInput->setFocus();});
     connect(MailManager::getInstance(),&MailManager::changed,this,&MailSimpleDisplayWidget::reload);
     connect(tabs,&QTabBar::currentChanged,this,&MailSimpleDisplayWidget::reload);
     connect(refresh,&QPushButton::clicked,this,[this]{refresh->setEnabled(false);emit refreshRequest();});
@@ -143,8 +153,8 @@ void MailSimpleDisplayWidget::reload(){
 }
 void MailSimpleDisplayWidget::restoreFinished(const QString &address,const QString &id,bool){pendingRestores.remove(address+"/"+id);reload();}
 
-void MailSimpleDisplayWidget::toggleFilter(){if(filter.active()){filter={};loaded=qBound(1,ConfigManager::getInstance()->getMailBasical().initialNumber,1000);reload();}else openFilter();}
+void MailSimpleDisplayWidget::toggleFilter(){if(senderFilterRow->isVisible()||filter.active()){filter={};senderFilterInput->clear();senderFilterRow->hide();loaded=qBound(1,ConfigManager::getInstance()->getMailBasical().initialNumber,1000);reload();return;}senderFilterRow->show();senderFilterInput->setText(filter.sender);senderFilterInput->setFocus();}
 void MailSimpleDisplayWidget::openFilter(){
     QStringList addresses;for(const auto &account:MailAccountManager::getInstance()->getMailAccounts())addresses.append(account.address);
-    AdvancedFilter next;if(AdvancedFilterDialog::open(AdvancedFilterDialog::Mail,filterButton,next,addresses)){filter=next;loaded=qBound(1,ConfigManager::getInstance()->getMailBasical().initialNumber,1000);reload();}
+    AdvancedFilter next;if(AdvancedFilterDialog::open(AdvancedFilterDialog::Mail,filterButton,next,addresses)){next.sender=filter.sender;filter=next;loaded=qBound(1,ConfigManager::getInstance()->getMailBasical().initialNumber,1000);reload();}
 }

@@ -19,6 +19,8 @@ QLineEdit:focus,QComboBox:focus,QComboBox:on { border:1px solid #754218; }
 QComboBox QAbstractItemView { background:#14171d; border:1px solid #754218; selection-background-color:#36271c; selection-color:#eeeeee; }
 QLabel#mailListTitle { font-size:18px; font-weight:600; color:#eeeeee; }
 QLabel#mailLastSync { color:#9298a2; font-size:12px; }
+QWidget#mailSenderFilter { background:#181b20; border:1px solid #292d35; border-radius:8px; }
+QLineEdit#mailSenderInput { background:#13161b; border:1px solid #343c4a; border-radius:6px; padding:7px 10px; color:#edf0f5; }
 QTabBar::tab { padding:8px 22px; }
 QTabBar::tab:selected { color:#eeeeee; border-bottom:2px solid #754218; }
 QTreeWidget#mailRows { alternate-background-color:#14171b; }

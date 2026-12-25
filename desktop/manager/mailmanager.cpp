@@ -588,6 +588,10 @@ QList<MailBrief> MailManager::queryFiltered(const AdvancedFilter &filter, int st
         sql += " AND instr(subject_fold,?)>0";
         params << word.toCaseFolded();
     }
+    if (!filter.sender.trimmed().isEmpty()) {
+        sql += " AND instr(lower(sender),lower(?))>0";
+        params << filter.sender.trimmed();
+    }
     if (!filter.accounts.isEmpty()) {
         QStringList placeholders;
         for (const auto &address : filter.accounts) {
