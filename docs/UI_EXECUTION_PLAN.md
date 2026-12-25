@@ -321,7 +321,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 完整实况显示四个附加字段，缺测无多余分隔线。② 在设置换城市后首页按原流程更新。
 
-- [ ] Step 4.4: 首页摘要（Q08）
+- [x] Step 4.4: 首页摘要（Q08）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`.glass-pill · #todayCount / #homeMailCnt`
   - **目标文件**　`desktop/home/homewidget.cpp`
   - **实现指南**　T1–T3、T5。粉点胶囊分别列今日未完成与往日逾期，琥珀点显示非静音未读。点击整颗胶囊直达 Calendar 或 Mail，不弹速览，窄窗换行。保留 setSummary、updateSummaryText 与模块跳转，今日未完成和往日逾期不重复相加。
@@ -634,6 +634,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **实现指南**　T1–T3、T5。托盘和自启动用灰蓝开关行。目录、完整备份、恢复和统计独立成组。保留托盘、自启、目录、备份及恢复槽。
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 打开目录仍定位原位置。② 取消恢复不更改文件。
+
 
 
 

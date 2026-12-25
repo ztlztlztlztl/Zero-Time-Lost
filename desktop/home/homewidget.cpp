@@ -36,15 +36,26 @@ void HomeWidget::setSummary(const QDate &date,int today,int tomorrow,int overdue
     summaryDate=date;todayCount=today;tomorrowCount=tomorrow;overdueCount=overdue;unreadCount=unread;summaryAvailable=available&&unread>=0;updateSummaryText();
 }
 void HomeWidget::updateSummaryText(){
-    auto link=[&](const QString &key,const QString &text){return QString("<a href='%1' style='color:%2;text-decoration:%3;'>%4</a>").arg(key,UiPalette::Muted.name(),hoveredLink==key?"underline":"none",text.toHtmlEscaped());};
+    auto link=[&](const QString &key,const QString &text,const QString &color){
+        return QString("<a href='%1' style='color:%2;text-decoration:%3;'>%4</a>")
+            .arg(key,color,hoveredLink==key?"underline":"none",text.toHtmlEscaped());
+    };
+    const auto pill=[&](const QString &dot,const QString &body){
+        return QString(R"(<span style="background:rgba(21,25,31,.64);border:1px solid rgba(255,255,255,.08);border-radius:99px;padding:7px 14px;">%1 %2</span>)").arg(dot,body);
+    };
     QString text;
-    if(!summaryAvailable)text="待办统计暂不可用";
-    else if(todayCount>0){text=link("today",QString("今天还有 %1 个 DDL").arg(todayCount));if(unreadCount>0)text+="，"+link("mail",QString("还有 %1 封邮件未处理").arg(unreadCount));}
-    else if(unreadCount>0)text=link("today","今天的 DDL 已清空")+"，"+link("mail",QString("还有 %1 封邮件未处理").arg(unreadCount));
-    else if(tomorrowCount>0)text=link("tomorrow",QString("今天的事都干完了，明天尚有 %1 个 DDL").arg(tomorrowCount));
-    else if(overdueCount>0)text=link("today",QString("今天暂无待办，仍有 %1 个逾期 DDL").arg(overdueCount));
-    else text=link("today","最近的事都干完了");
-    summary->setText(text);summary->setToolTip("DDL 统计今天截止且未完成的事务，排除暂停项；邮件统计本地未读且未删除的邮件。\n最近指今天和明天；逾期提示统计日程中保留的往日单次事务。点击文字进入对应页面。");
+    if(!summaryAvailable) text="待办统计暂不可用";
+    else {
+        if(todayCount>0) text += pill(R"(<span style="color:#dc87aa;">●</span>)",link("today",QString("今日 %1").arg(todayCount),"#dc87aa"));
+        if(overdueCount>0) { if(!text.isEmpty()) text += "&nbsp;"; text += pill(R"(<span style="color:#dc87aa;">●</span>)",link("today",QString("逾期 %1").arg(overdueCount),"#dc87aa")); }
+        if(unreadCount>0) { if(!text.isEmpty()) text += "&nbsp;"; text += pill(R"(<span style="color:#dfa96e;">●</span>)",link("mail",QString("未读 %1").arg(unreadCount),"#dfa96e")); }
+        if(text.isEmpty()) {
+            if(tomorrowCount>0) text=link("tomorrow",QString("今天的事都干完了，明天尚有 %1 个 DDL").arg(tomorrowCount),UiPalette::Muted.name());
+            else text=link("today","最近的事都干完了",UiPalette::Muted.name());
+        }
+    }
+    summary->setText(text);
+    summary->setToolTip("DDL 统计今天截止且未完成的事务，排除暂停项；邮件统计本地未读且未删除的邮件。\n最近指今天和明天；逾期提示统计日程中保留的往日单次事务。点击文字进入对应页面。");
 }
 void HomeWidget::updateWeather(const QString &name,const QString &value,const QString &description){
     location->setText(name.isEmpty()||name=="无"?"天气":name);const bool unavailable=value=="--"||value.isEmpty();
