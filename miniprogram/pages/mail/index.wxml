@@ -9,15 +9,21 @@
     <button hidden="{{true}}" class="btn btn-sm" bindtap="toggleMuted">{{includeMuted ? '隐藏静音' : '显示静音'}}</button>
   </view>
 
-  <view wx:for="{{messages}}" wx:key="id" class="card" data-idx="{{index}}" bindtap="openMail">
-    <view class="row">
-      <view style="flex:1;overflow:hidden;">
-        <view style="font-weight:{{item.read ? '400' : '600'}};">
+  <view wx:for="{{messages}}" wx:key="id" class="card mail-summary" data-idx="{{index}}" bindtap="openMail" hover-class="mail-summary-pressed">
+    <view class="mail-summary-row">
+      <text class="mail-avatar">{{item.from[0]}}</text>
+      <view class="mail-copy">
+        <view class="mail-heading">
           <text wx:if="{{!item.read}}" class="unread-dot"></text>
-          <text wx:if="{{item.starred}}">★ </text>{{item.subject || '(无主题)'}}
+          <text class="mail-subject {{item.read ? 'mail-subject-read' : 'mail-subject-unread'}}">{{item.subject || '(无主题)'}}</text>
+          <text wx:if="{{item.starred}}" class="mail-star">★</text>
+          <text class="mail-stamp">{{mailView.formatDate(item.date)}}</text>
         </view>
-        <view class="faint" style="margin-top:6rpx;">{{item.from}} · {{item.account}}</view>
-        <view wx:if="{{item.readOnly}}" class="archive-label">旧账号邮件 · 只读</view>
+        <view class="mail-meta">
+          <text class="mail-sender">{{item.from}}</text>
+          <text class="mail-account">{{item.account}}</text>
+          <text wx:if="{{item.readOnly}}" class="mail-readonly">旧账号邮件 · 只读</text>
+        </view>
       </view>
     </view>
   </view>
@@ -45,3 +51,15 @@
     </view>
   </view>
 </view>
+<wxs module="mailView">
+var pad = function (value) {
+  return value > 9 ? '' + value : '0' + value;
+};
+var formatDate = function (value) {
+  if (typeof value !== 'number' || value !== value || value % 1 !== 0) return '';
+  var date = getDate(value * 1000);
+  if (date.getTime() !== date.getTime()) return '';
+  return pad(date.getMonth() + 1) + '-' + pad(date.getDate()) + ' ' + pad(date.getHours()) + ':' + pad(date.getMinutes());
+};
+module.exports = { formatDate: formatDate };
+</wxs>

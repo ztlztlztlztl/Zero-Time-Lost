@@ -235,7 +235,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　M · 六页静态检查，退出码为 0。
   - **人工验收标准**　① 窄屏四段不截字。② 切换到收藏只显示对应类别。
 
-- [ ] Step 3.9: 邮件摘要卡（M12）
+- [x] Step 3.9: 邮件摘要卡（M12）
   - **HTML Demo 参考**　[report/miniprogram.html](../report/miniprogram.html)　`mailPage() · .mailrow / .round / .stamp`
   - **目标文件**　`miniprogram/pages/mail/index.wxml`、`miniprogram/pages/mail/index.wxss`
   - **实现指南**　T1–T3、T5。琥珀圆头像用发件人首字，未读点与粗主题同排。下行显示发件人、账号及只读状态，时间靠右。保留 openMail 和原邮件标识。

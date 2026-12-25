@@ -40,13 +40,106 @@
     padding: 10rpx 12rpx;
   }
 }
-.unread-dot {
-  width: 6px;
-  height: 6px;
+.mail-summary {
+  min-height: 144rpx;
+  box-sizing: border-box;
+  padding: 26rpx 16rpx;
+  border: 1px solid #e4e8f0;
+  border-radius: 26rpx;
+  background: #fff;
+  color: #181d26;
+}
+.mail-summary-pressed {
+  background: #edf0f5;
+}
+.mail-summary-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+.mail-avatar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 72rpx;
+  height: 72rpx;
   border-radius: 50%;
-  background: var(--primary);
-  display: inline-block;
-  margin-right: 6px;
+  background: #fdf5eb;
+  color: #c78a47;
+  font-size: 26rpx;
+  font-weight: 600;
+}
+.mail-copy {
+  flex: 1;
+  min-width: 0;
+}
+.mail-heading {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  min-width: 0;
+}
+.unread-dot {
+  flex: none;
+  width: 12rpx;
+  height: 12rpx;
+  border-radius: 50%;
+  background: #c78a47;
+}
+.mail-subject {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 26rpx;
+  line-height: 1.6;
+}
+.mail-subject-read {
+  color: #5b6473;
+  font-weight: 400;
+}
+.mail-subject-unread {
+  font-weight: 600;
+}
+.mail-star {
+  flex: none;
+  color: #c78a47;
+  font-size: 26rpx;
+}
+.mail-stamp {
+  flex: none;
+  color: #5b6473;
+  font-family: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  font-size: 24rpx;
+  white-space: nowrap;
+}
+.mail-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6rpx 12rpx;
+  margin-top: 6rpx;
+  color: #5b6473;
+  font-size: 24rpx;
+  line-height: 1.6;
+}
+.mail-sender,
+.mail-account {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.mail-account {
+  box-sizing: border-box;
+  padding: 4rpx 18rpx;
+  border-radius: 198rpx;
+  background: #fdf5eb;
+  color: #c78a47;
+  font-size: 23rpx;
+}
+.mail-readonly {
+  color: #939ca9;
 }
 .mail-body {
   background: var(--input-bg);
