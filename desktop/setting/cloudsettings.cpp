@@ -437,22 +437,32 @@ CloudSettings::CloudSettings(QWidget *parent) : QWidget(parent) {
     connect(migrate, &QPushButton::clicked, CloudConnection::instance(), &CloudConnection::migrateRequested);
 
     form = mpForm;
-    auto wxAppId = new QLineEdit;
-    wxAppId->setObjectName("cloudWxAppId");
-    wxAppId->setPlaceholderText("个人微信小程序 AppID（wx...）");
-    form->addRow(SettingControls::label("小程序 AppID"), wxAppId);
-
-    const auto wxAppSecret = credentialField(form, "appSecret", "小程序 Secret", "cloudWxAppSecret");
-
-    auto mpBtns = new QHBoxLayout;
+    qobject_cast<QGroupBox *>(form->parentWidget())->setTitle(QString());
+    auto mpHeader = new QHBoxLayout;
+    auto mpTitle = new QLabel("小程序接入");
+    auto mpTitleFont = mpTitle->font();
+    mpTitleFont.setBold(true);
+    mpTitle->setFont(mpTitleFont);
     auto loadMp = new SettingButton("读取小程序设置");
     loadMp->setObjectName("cloudLoadMpConfig");
     auto saveMp = new SettingButton("保存小程序设置");
     saveMp->setObjectName("cloudSaveMpConfig");
-    mpBtns->addWidget(loadMp);
-    mpBtns->addWidget(saveMp);
-    mpBtns->addStretch();
-    form->addRow(QString(), mpBtns);
+    mpHeader->addWidget(mpTitle);
+    mpHeader->addStretch();
+    mpHeader->addWidget(loadMp);
+    mpHeader->addWidget(saveMp);
+    form->insertRow(0, mpHeader);
+
+    auto wxAppId = new QLineEdit;
+    wxAppId->setObjectName("cloudWxAppId");
+    wxAppId->setPlaceholderText("个人微信小程序 AppID（wx...）");
+    auto appIdFont = wxAppId->font();
+    appIdFont.setFamilies({"Cascadia Code", "JetBrains Mono", "Consolas"});
+    appIdFont.setStyleHint(QFont::Monospace);
+    wxAppId->setFont(appIdFont);
+    form->addRow(SettingControls::label("小程序 AppID"), wxAppId);
+
+    const auto wxAppSecret = credentialField(form, "appSecret", "小程序 Secret", "cloudWxAppSecret");
 
     m_refreshers.append(bindConfig(this, form, loadMp, saveMp, "/v1/miniprogram/config", {wxAppSecret}, {wxAppId},
         [=](const QJsonObject &r, const std::function<bool(QWidget *)> &writable) { if (writable(wxAppId)) wxAppId->setText(r["appId"].toString()); },

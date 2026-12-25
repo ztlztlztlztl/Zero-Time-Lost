@@ -618,7 +618,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **人工验收标准**　① 含前导零的配对码完整，倒计时归零后隐藏。② 在隔离环境选择测试设备，弹窗显示正确名称，取消或关闭后没有 DELETE 请求，设备仍可用。③ 确认后只发送一次针对该设备 ID 的 DELETE，成功刷新后已撤销设备不显示为活跃。④ 请求失败时列表保留，切换连接后旧设备的确认和迟到响应均不影响当前列表。
   - **补充意见**　现有按钮直接发送 DELETE，本步在 `cloudsettings.cpp` 的现有回调内新增确认框并复用设备接口。可以在本步完成和验收，之后继续 7.15。
 
-- [ ] Step 7.15: 小程序接入卡（Q42）
+- [x] Step 7.15: 小程序接入卡（Q42）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`settingCards() · 小程序接入 / AppID`
   - **目标文件**　`desktop/setting/cloudsettings.cpp`
   - **实现指南**　T1–T3、T5。卡头放读取与保存，AppID 等宽，密钥只显示遮罩，保留已有清除路径。绑定原读取、保存与清除，遮罩不回写。 前置 F。
