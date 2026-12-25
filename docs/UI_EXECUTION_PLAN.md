@@ -467,7 +467,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 输入保持掩码。② 取消后不打开秘密正文。
 
-- [ ] Step 6.8: Chat 阅读流（Q28）
+- [ ] Step 6.8: [BLOCKED: 缺少真实聊天帮助意图，不能保证返回示例且不产生待确认操作] Chat 阅读流（Q28）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`chatPage() · .tools > .pill / .bubble`
   - **目标文件**　`desktop/chat/chatwidget.cpp`
   - **实现指南**　T3–T5。阅读列最大 760，用户右侧青碧柔底，助手左排，顶部保留简报与清空。空态按功能各放一句可照写的示例，纯文字，不自动发送。显示 DeepSeek 名称，不显示实时在线状态。保留 appendBubble、refreshHistory、clearHistory，DeepSeek 用青色胶囊，圆点不代表在线。 前置 D。
@@ -475,7 +475,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **人工验收标准**　① 空对话可读全部示例，点击文字不发消息。② 发送“帮助”收到示例且不出现确认卡。③ 青色胶囊显示 DeepSeek，清空后仍保留。
   - **依赖缺口**　现有 /v1/agent/chat 将“帮助”交由 DeepSeek 模型，未保证固定示例回复或无待确认操作。界面独立实现与 Q 构建已通过，本项保留未勾选；补齐真实帮助意图后再验收该行为。
 
-- [ ] Step 6.9: 每日简报卡（Q28a）
+- [ ] Step 6.9: [BLOCKED: 简报接口缺少四类结构化字段和自动简报历史标记] 每日简报卡（Q28a）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`brief() / briefData() · autoBrief()`
   - **目标文件**　`desktop/chat/chatwidget.cpp`
   - **实现指南**　T3–T5。简报卡按天气、今日标签、DDL、邮件四行对齐，使用模块色点，长标签换行。手动与 08:00 自动简报共用排版，普通对话仍按正文显示。保留 requestDailyBrief 与历史装载，视图不启动调度器。 前置 D。
