@@ -39,7 +39,8 @@ public:
     bool expanded() const {return editor!=nullptr;}
     bool hasUnsavedInput() const {return editor&&editor->dirty();}
     void updateRecord(const QJsonObject &entry);
-    void expand();
+    void expand(QWidget *drawerHost=nullptr);
+    QWidget *drawerWidget() const {return large;}
     bool save();
     void collapse();
     void select(bool selected);

@@ -131,7 +131,8 @@ bool NoteWidget::prepareLeave(){
     for(auto card:ordered){
         if(!card->save()){scroll->verticalScrollBar()->setValue(card->y());return false;}
     }
-    for(auto card:ordered){card->collapse();card->select(false);}relayout();return true;
+    for(auto card:ordered){card->collapse();card->select(false);}
+    editingCard=nullptr;relayout();return true;
 }
 void NoteWidget::refresh(){
     if(refreshing)return;refreshing=true;
@@ -154,7 +155,7 @@ void NoteWidget::refresh(){
             connect(card,&NoteCard::saveFailed,this,&NoteWidget::saveFailed);
             connect(card,&NoteCard::selected,this,[this](NoteCard *chosen,bool toggle){const bool selected=!toggle||!chosen->property("selected").toBool();for(auto c:cards)c->select(c==chosen&&selected);});
             connect(card,&NoteCard::expansionRequested,this,&NoteWidget::expand);
-            connect(card,&NoteCard::collapseRequested,this,[this](NoteCard *c){if(c->save()){c->collapse();relayout();}});
+            connect(card,&NoteCard::collapseRequested,this,[this](NoteCard *c){if(c->save()){c->collapse();if(editingCard==c)editingCard=nullptr;relayout();}});
             connect(card,&NoteCard::deleteRequested,this,[this](NoteCard *c){
                 if(QMessageBox::question(this,"永久删除","删除「"+c->entry()["title"].toString()+"」？此操作无法撤销。")!=QMessageBox::Yes)return;
                 if(!dept->remove(c->id()))QMessageBox::warning(this,"删除失败",dept->error());else refresh();
@@ -215,7 +216,7 @@ void NoteWidget::relayout(){
     int cursor=0,bottom=0,count=0;
     for(auto card:ordered){
         if(card->isHidden())continue;++count;
-        int span=card->expanded()?qMin(3,columns):1,heightSpan=card->expanded()?3:1;
+        int span=1,heightSpan=1;
         int row=0,column=0;
         for(;;++cursor){
             row=cursor/columns;column=cursor%columns;if(column+span>columns)continue;bool free=true;
@@ -223,7 +224,7 @@ void NoteWidget::relayout(){
             if(free)break;
         }
         for(int r=row;r<row+heightSpan;++r)for(int c=column;c<column+span;++c)occupied.insert(key(r,c));
-        const int cardWidth=card->expanded()&&columns<3?width:span*cell+(span-1)*gap;
+        const int cardWidth=span*cell+(span-1)*gap;
         card->setGeometry(column*(cell+gap),row*(rowHeight+gap),cardWidth,heightSpan*rowHeight+(heightSpan-1)*gap);
         bottom=qMax(bottom,card->geometry().bottom()+1);++cursor;
     }
@@ -281,10 +282,22 @@ bool NoteWidget::eventFilter(QObject *object,QEvent *event){
     return QWidget::eventFilter(object,event);
 }
 void NoteWidget::showEvent(QShowEvent *event){QWidget::showEvent(event);setFocus(Qt::OtherFocusReason);}
+void NoteWidget::resizeEvent(QResizeEvent *event){
+    QWidget::resizeEvent(event);
+    if(editingCard&&editingCard->drawerWidget()){
+        const int drawerWidth=qMin(350,width());
+        editingCard->drawerWidget()->setGeometry(width()-drawerWidth,0,drawerWidth,height());
+    }
+}
 void NoteWidget::expand(NoteCard *card){
-    card->expand();relayout();
-    QPointer<NoteCard> target=card;
-    QTimer::singleShot(0,this,[this,target]{if(!target||!target->expanded())return;scroll->verticalScrollBar()->setValue(qMax(0,target->y()-16));});
+    if(editingCard&&editingCard!=card){if(!editingCard->save())return;editingCard->collapse();}
+    editingCard=card;card->expand(this);
+    const int drawerWidth=qMin(350,width());
+    if(auto drawer=card->drawerWidget()){
+        drawer->setGeometry(width(),0,drawerWidth,height());drawer->show();drawer->raise();
+        auto slide=new QPropertyAnimation(drawer,"geometry",drawer);slide->setDuration(200);slide->setEasingCurve(QEasingCurve::OutCubic);
+        slide->setStartValue(QRect(width(),0,drawerWidth,height()));slide->setEndValue(QRect(width()-drawerWidth,0,drawerWidth,height()));slide->start(QAbstractAnimation::DeleteWhenStopped);
+    }
 }
 void NoteWidget::addDraft(const QString &title,const QString &body){
     if(!prepareLeave())return;tabs->setCurrentIndex(0);edit({{"kind",2},{"title",title},{"body",body}});

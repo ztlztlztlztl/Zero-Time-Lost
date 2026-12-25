@@ -453,7 +453,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 短按只选中。② 长按移动后顺序保留，取消不残留虚线。
 
-- [ ] Step 6.6: 纸条与书签右侧编辑栏（Q26）
+- [x] Step 6.6: 纸条与书签右侧编辑栏（Q26）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`noteEdit() · #veil .drawer / #title / #saved`
   - **目标文件**　`desktop/note/notewidget.cpp`、`desktop/note/notewidget.h`、`desktop/note/notecard.cpp`、`desktop/note/notecard.h`
   - **实现指南**　T3–T5。双击纸条或点击书签笔头，右侧滑入 350px 编辑栏。窄窗覆盖在网格上，不撑开卡片。双击书签仍打开目标。标题和关闭键置顶，字段区独立滚动，保存状态、冲突提示和操作固定在底部。关闭后恢复选中卡片与原滚动位置。标题高 36，网格无蒙层，删除靠左、取消保存靠右，复用 edit 和 prepareLeave 及现有保存槽。 前置 C。

@@ -16,6 +16,7 @@ signals:
 protected:
     bool eventFilter(QObject *object,QEvent *event) override;
     void showEvent(QShowEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
 private:
     void refresh();
     bool filterCards();
@@ -45,4 +46,5 @@ private:
     QList<NoteCard*> ordered;
     int activeTab=0;
     bool refreshing=false;
+    QPointer<NoteCard> editingCard;
 };

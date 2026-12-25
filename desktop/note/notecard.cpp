@@ -110,7 +110,7 @@ NoteFields::NoteFields(const QJsonObject &e,QWidget *parent):QWidget(parent),ori
     auto pending=[this]{setError({});status->setText("等待保存…");autosave.start();};
     autosave.setSingleShot(true);autosave.setInterval(500);
     connect(&autosave,&QTimer::timeout,this,[this]{status->setText("保存中…");emit saveRequested();});
-    label("标题");title=new QLineEdit(e["title"].toString());title->setObjectName("noteTitle");title->setPlaceholderText("输入标题");layout->addWidget(title);title->installEventFilter(this);
+    label("标题");title=new QLineEdit(e["title"].toString());title->setObjectName("noteTitle");title->setFixedHeight(36);title->setPlaceholderText("输入标题");layout->addWidget(title);title->installEventFilter(this);
     if(e["kind"].toInt()==1){
         label("目标");targetType=new NoWheelComboBox;targetType->setObjectName("noteTargetType");targetType->addItem("网站","website");targetType->addItem("文件","file");targetType->addItem("文件夹","folder");
         targetType->setCurrentIndex(qMax(0,targetType->findData(e["targetType"].toString())));layout->addWidget(targetType);
@@ -267,21 +267,30 @@ void NoteCard::select(bool selected){
     if(property("selected").toBool()==selected)return;
     setProperty("selected",selected);style()->unpolish(this);style()->polish(this);update();
 }
-void NoteCard::expand(){
+void NoteCard::expand(QWidget *drawerHost){
     if(editor||record["kind"].toInt()==0)return;
-    small->hide();auto scroller=new QScrollArea;scroller->setObjectName("noteInlineScroll");scroller->viewport()->setObjectName("noteInlineViewport");scroller->setWidgetResizable(true);scroller->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);scroller->setMinimumSize(0,0);large=scroller;
-    auto inner=new QWidget;inner->setObjectName("noteCardEditor");scroller->setWidget(inner);auto content=new QVBoxLayout(inner);content->setContentsMargins(0,0,4,0);content->setSpacing(16);
-    auto bar=new QHBoxLayout;auto hint=new QLabel(record["kind"].toInt()==1?"编辑书签":"编辑纸条");hint->setProperty("noteRole","field");bar->addWidget(hint);bar->addStretch();
-    hint->setObjectName("noteDragHandle");hint->setToolTip("长按拖动排序");
-    auto close=new NoteStyle::Button("收起",true),remove=new NoteStyle::Button("删除",true);close->setObjectName("noteCollapse");remove->setObjectName("noteDelete");remove->setProperty("danger",true);
-    bar->addWidget(close);bar->addWidget(remove);content->addLayout(bar);
-    editor=new NoteFields(record);content->addWidget(editor,1);layout->addWidget(large);
-    conflictActions=new QWidget;auto actions=new QHBoxLayout(conflictActions);actions->setContentsMargins(0,0,0,0);
-    auto copy=new NoteStyle::Button("保存输入为副本",true),latest=new NoteStyle::Button("采用仓库最新内容",true);actions->addWidget(copy);actions->addWidget(latest);content->addWidget(conflictActions);conflictActions->hide();
+    if(!drawerHost)drawerHost=parentWidget();
+    small->hide();
+    auto drawer=new QWidget(drawerHost);drawer->setObjectName("noteEditDrawer");drawer->setAttribute(Qt::WA_StyledBackground,true);drawer->setStyleSheet(UiPalette::style("QWidget#noteEditDrawer { background:#14171d; border-left:1px solid #343841; }"));large=drawer;
+    auto content=new QVBoxLayout(drawer);content->setContentsMargins(18,18,18,18);content->setSpacing(14);
+    auto heading=new QHBoxLayout;auto title=new QLabel(record["kind"].toInt()==1?"编辑书签":"编辑纸条");title->setObjectName("noteDrawerHeading");heading->addWidget(title,1);
+    auto close=new NoteStyle::Button("×",true);close->setObjectName("noteCollapse");close->setAccessibleName("关闭");close->setFixedSize(36,36);heading->addWidget(close);content->addLayout(heading);
+    auto scroller=new QScrollArea;scroller->setObjectName("noteDrawerScroll");scroller->setWidgetResizable(true);scroller->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);scroller->setFrameShape(QFrame::NoFrame);scroller->setMinimumSize(0,0);
+    editor=new NoteFields(record);scroller->setWidget(editor);content->addWidget(scroller,1);
+    auto footer=new QWidget(drawer);footer->setObjectName("noteDrawerFooter");auto footerLayout=new QVBoxLayout(footer);footerLayout->setContentsMargins(0,14,0,0);footerLayout->setSpacing(10);
+    auto editorLayout=qobject_cast<QVBoxLayout*>(editor->layout());
+    auto feedback=editor->findChild<QLabel*>("noteError");auto status=editor->findChild<QLabel*>("noteSaveStatus");
+    editorLayout->removeWidget(feedback);editorLayout->removeWidget(status);
+    footerLayout->addWidget(feedback);footerLayout->addWidget(status);
+    conflictActions=new QWidget(footer);auto actions=new QHBoxLayout(conflictActions);actions->setContentsMargins(0,0,0,0);
+    auto copy=new NoteStyle::Button("保存输入为副本",true),latest=new NoteStyle::Button("采用仓库最新内容",true);actions->addWidget(copy);actions->addWidget(latest);footerLayout->addWidget(conflictActions);conflictActions->hide();
+    auto buttons=new QHBoxLayout;auto remove=new NoteStyle::Button("删除",true);remove->setObjectName("noteDelete");remove->setProperty("danger",true);auto cancel=new NoteStyle::Button("取消",true);cancel->setObjectName("noteCancel");auto saveButton=new NoteStyle::Button("保存");saveButton->setObjectName("noteSave");buttons->addWidget(remove);buttons->addStretch();buttons->addWidget(cancel);buttons->addWidget(saveButton);footerLayout->addLayout(buttons);content->addWidget(footer);
     connect(copy,&QPushButton::clicked,this,[this]{auto e=editor->values();e.remove("id");e["title"]=e["title"].toString()+"（副本）";if(!dept->save(e)){editor->setError(dept->error());return;}editor->committed(record);collapse();});
     connect(latest,&QPushButton::clicked,this,[this]{auto e=dept->entry(id());if(e.isEmpty()){editor->committed(record);collapse();emit collapseRequested(this);return;}updateRecord(e);editor->committed(e);conflictActions->hide();});
     connect(editor,&NoteFields::saveRequested,this,[this]{save();});
     connect(close,&QPushButton::clicked,this,[this]{emit collapseRequested(this);});
+    connect(cancel,&QPushButton::clicked,this,[this]{emit collapseRequested(this);});
+    connect(saveButton,&QPushButton::clicked,this,[this]{if(save())emit collapseRequested(this);});
     connect(remove,&QPushButton::clicked,this,[this]{emit deleteRequested(this);});
 }
 bool NoteCard::save(){
@@ -300,7 +309,7 @@ bool NoteCard::save(){
 }
 void NoteCard::collapse(){
     if(!large)return;
-    large->hide();layout->removeWidget(large);disconnect(editor,nullptr,this,nullptr);large->deleteLater();large=nullptr;editor=nullptr;conflictActions=nullptr;small->show();
+    large->hide();disconnect(editor,nullptr,this,nullptr);large->deleteLater();large=nullptr;editor=nullptr;conflictActions=nullptr;small->show();
 }
 void NoteCard::mousePressEvent(QMouseEvent *event){
     if(event->button()==Qt::LeftButton){emit selected(this,true);event->accept();return;}
