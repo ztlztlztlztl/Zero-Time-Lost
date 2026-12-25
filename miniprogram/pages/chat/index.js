@@ -34,6 +34,7 @@ Page({
     }
   },
   onInput(e) { this.setData({ inputText: e.detail.value }); },
+  onExampleTap(e) { this.setData({ inputText: e.currentTarget.dataset.text || '' }); },
   async onSend() {
     const text = this.data.inputText.trim();
     if (!text || this.data.busy) return;
@@ -99,7 +100,11 @@ Page({
     this.setData({ busy: true });
     try {
       const res = await api.triggerDailyBrief();
-      const next = this.data.messages.concat([{ id: 'brief-' + Date.now(), role: 'assistant', content: res.brief }]);
+      const rows = String(res.brief || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean).slice(0, 4).map(line => {
+        const split = line.match(/^([^：:]{1,12})[：:](.*)$/);
+        return split ? { label: split[1], value: split[2].trim() } : { label: '', value: line };
+      });
+      const next = this.data.messages.concat([{ id: 'brief-' + Date.now(), role: 'assistant', kind: 'brief', rows }]);
       this.setData({ messages: next, scrollTo: `msg-${next.length - 1}` });
     } catch (err) {
       showChatError(err, '简报获取失败');

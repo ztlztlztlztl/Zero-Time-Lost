@@ -284,7 +284,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　M · 六页静态检查，退出码为 0。
   - **人工验收标准**　① 未初始化看不到初始化按钮。② 取消验证后无正文泄露。
 
-- [ ] Step 3.16: Chat 消息流（M20）
+- [x] Step 3.16: Chat 消息流（M20）
   - **HTML Demo 参考**　[report/miniprogram.html](../report/miniprogram.html)　`chatPage() · .bubble / .box.interval / brief()`
   - **目标文件**　`miniprogram/pages/chat/index.wxml`、`miniprogram/pages/chat/index.wxss`、`miniprogram/pages/chat/index.js`（仅示例填入）
   - **实现指南**　T1–T3、T5。顶部简报与清空用小胶囊，气泡左右分列，空态显示示例及帮助入口。按四行卡显示简报，普通消息显示文本，待确认卡只展示允许的操作。保留 onDailyBrief、onClear、onConfirmAction、onCancelAction。 前置 C、D。
