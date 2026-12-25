@@ -207,7 +207,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　M · 六页静态检查，退出码为 0。
   - **人工验收标准**　① 点击未读卡到邮件。② 加载失败不显示为零封。
 
-- [ ] Step 3.5: 日历工具栏（M07）
+- [x] Step 3.5: 日历工具栏（M07）
   - **HTML Demo 参考**　[report/miniprogram.html](../report/miniprogram.html)　`calendarPage() · .tools / .date-nav`
   - **目标文件**　`miniprogram/pages/calendar/index.wxml`、`miniprogram/pages/calendar/index.wxss`
   - **实现指南**　T1–T3、T5。只保留日程与月历两段，选中项用粉色柔底。移除新增入口和创建面板，不放筛选键或周视图，日期切换保持原样。保留 switchView、prevMonth、nextMonth，只调整入口可见性。
