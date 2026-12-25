@@ -99,6 +99,8 @@ if ($LASTEXITCODE) { throw 'Q failed' }
 
 ## Phase 1　共享基础与布局外壳（7 项）
 
+本阶段勾选表示实现与自动化检查完成；按本轮执行要求，人工视觉验收在阶段结束后统一进行，以下人工标准仍待确认。
+
 - [x] Step 1.1: 主题色板（Q01）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`:root · --bg-window / --c-cal`
   - **目标文件**　`desktop/help/uipalette.h`
@@ -141,7 +143,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　M · 六页静态检查，退出码为 0。
   - **人工验收标准**　① 今日与 Note 卡片边距一致。② 配对忙碌按钮仍不可重复点击。
 
-- [ ] Step 1.7: 原生导航回归检查（M02）
+- [x] Step 1.7: 原生导航回归检查（M02）
   - **HTML Demo 参考**　[report/miniprogram.html](../report/miniprogram.html)　`.wx-navbar / .wx-tabbar`
   - **目标文件**　只读核对 `miniprogram/app.json`，不修改文件
   - **实现指南**　T3–T5。保留微信原生标题栏、胶囊、现有五个 Tab 的名称及顺序。沿用现有图标与选中色，不增加模块色点、动态角标或自定义导航栏。只核对位置，不复制模拟系统组件。
