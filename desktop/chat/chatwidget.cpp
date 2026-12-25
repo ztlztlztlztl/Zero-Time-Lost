@@ -21,19 +21,18 @@ ChatWidget::ChatWidget(QWidget *parent) : QWidget(parent) {
     setAttribute(Qt::WA_StyledBackground, true);
 
     auto *root = new QVBoxLayout(this);
-    root->setContentsMargins(24, 16, 24, 14);
+    root->setContentsMargins(24, 0, 24, 14);
     root->setSpacing(12);
-    addPageHeader(root, "Chat");
 
     auto *header = new QHBoxLayout();
     m_briefBtn = new QPushButton("每日简报", this);
     m_briefBtn->setObjectName("chatDailyBrief");
     m_clearBtn = new QPushButton("清空对话", this);
     m_clearBtn->setObjectName("chatClear");
-    header->addStretch();
+    header->setSpacing(10);
     header->addWidget(m_briefBtn);
     header->addWidget(m_clearBtn);
-    root->addLayout(header);
+    addPageHeader(root, "Chat", header);
 
     m_scroll = new QScrollArea(this);
     m_scroll->setObjectName("chatScroll");

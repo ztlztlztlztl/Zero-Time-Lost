@@ -38,8 +38,7 @@ QWidget#deadlinePage QPushButton[role="primary"] {border-left:2px solid #7f2636;
 QWidget#deadlinePage QLineEdit:focus,QWidget#deadlinePage QComboBox:focus {border:1px solid #7f2636;}
 QWidget#deadlinePage QLabel[role="muted"] {font-size:12px;color:#81868e;}
 )qss"),UiPalette::Calendar));
-    auto layout=new QVBoxLayout(this);layout->setContentsMargins(28,22,28,20);layout->setSpacing(18);
-    addPageHeader(layout,"Calendar");
+    auto layout=new QVBoxLayout(this);layout->setContentsMargins(24,0,24,20);layout->setSpacing(18);
     auto bar=new QHBoxLayout;bar->setSpacing(10);
     heading=new PeriodLabel;heading->setObjectName("ddlPeriod");heading->setStyleSheet(UiPalette::style("font-size:28px;font-weight:600;color:#d0d0d0;"));
     heading->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);heading->setMinimumWidth(120);
@@ -47,16 +46,17 @@ QWidget#deadlinePage QLabel[role="muted"] {font-size:12px;color:#81868e;}
     auto previous=new QPushButton("‹");previous->setObjectName("ddlCalendarPrevious");previous->setAccessibleName("上一个日期范围");previous->setFixedWidth(38);
     auto today=new QPushButton("今天");today->setObjectName("ddlCalendarToday");
     auto next=new QPushButton("›");next->setObjectName("ddlCalendarNext");next->setAccessibleName("下一个日期范围");next->setFixedWidth(38);
-    bar->addWidget(heading,1);bar->addWidget(tabs);bar->addSpacing(6);bar->addWidget(previous);bar->addWidget(today);bar->addWidget(next);layout->addLayout(bar);
+    bar->addWidget(tabs);bar->addSpacing(6);bar->addWidget(previous);bar->addWidget(today);bar->addWidget(next);
     auto filters=new QHBoxLayout;filters->setSpacing(10);
     filterButton=new QPushButton("启用筛选");filterButton->setObjectName("ddlFilter");
     showCompleted=new QCheckBox("显示已完成");showCompleted->setObjectName("ddlShowCompleted");showCompleted->setChecked(QSettings().value("ddl/showCompleted",false).toBool());
     showCompleted->setStyleSheet(UiPalette::style("QCheckBox::indicator {width:14px;height:14px;border:1px solid #646a73;border-radius:2px;background:#101216;} QCheckBox::indicator:checked {border-color:#7f2636;background:#7f2636;}"));
     auto add=new QPushButton("＋新增");add->setObjectName("ddlAdd");add->setProperty("role","primary");
+    bar->addWidget(add);addPageHeader(layout,"Calendar",bar);layout->addWidget(heading);
     overdueBadge=new QPushButton;overdueBadge->setObjectName("ddlOverdueBadge");overdueBadge->setCursor(Qt::PointingHandCursor);overdueBadge->hide();
     overdueBadge->setStyleSheet("QPushButton { background:#381720; color:#ff8fa1; border:1px solid #8a2c3f; border-radius:4px; padding:5px 12px; font-size:12px; font-weight:600; } QPushButton:hover { background:#4c1d2a; }");
     connect(overdueBadge,&QPushButton::clicked,this,[this]{tabs->setCurrentIndex(0);agenda->scrollToOverdue();});
-    filters->addWidget(filterButton);filters->addWidget(showCompleted);filters->addWidget(overdueBadge);filters->addStretch();filters->addWidget(add);layout->addLayout(filters);
+    filters->addWidget(filterButton);filters->addWidget(showCompleted);filters->addWidget(overdueBadge);filters->addStretch();layout->addLayout(filters);
     pages=new QStackedWidget;pages->setObjectName("ddlPages");agenda=new DeadlineAgendaWidget;agenda->setSelectionScope(this);calendar=new DeadlineCalendarWidget(dept);pages->addWidget(agenda);pages->addWidget(calendar);layout->addWidget(pages,1);
     connect(add,&QPushButton::clicked,this,[this]{edit();});
     connect(agenda,&DeadlineAgendaWidget::moreRequested,this,[this]{requested+=200;refresh();});

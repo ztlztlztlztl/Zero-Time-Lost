@@ -113,9 +113,9 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① Tab 遍历表单可见焦点。② 禁用按钮不响应点击。
 
-- [ ] Step 1.3: 模块标题栏（HDR）
+- [x] Step 1.3: 模块标题栏（HDR）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`header() · .tools.mod-topbar / .mod-title-wrap`
-  - **目标文件**　`desktop/help/pageheader.h`
+  - **目标文件**　`desktop/help/pageheader.h`、`desktop/mail/mailwidget.cpp`、`desktop/mail/mailsimpledisplaywidget.cpp`、`desktop/deadline/deadlinewidget.cpp`、`desktop/note/notewidget.cpp`、`desktop/chat/chatwidget.cpp`、`desktop/setting/settingwidget.cpp`（已授权扩展必要调用方布局）
   - **实现指南**　T3–T5。色条与标题置左，伸缩区后放操作，内容从下一行开始，避免旧渐变横条与新色条叠加。保留 addPageHeader 的原调用形式与 pageTitle 对象名，扩展可选右侧布局，不重建操作按钮。
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① Mail 和 Calendar 标题距左 24，右侧按钮距右 24。② 缩到 980 宽后标题不被截断。

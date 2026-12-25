@@ -1,4 +1,5 @@
 #include "uipalette.h"
+#include "pageheader.h"
 #include "mailsimpledisplaywidget.h"
 #include "mailmanager.h"
 #include "configmanager.h"
@@ -49,9 +50,8 @@ MailSimpleDisplayWidget::MailSimpleDisplayWidget(QWidget *parent):QWidget(parent
     setObjectName("mailListPage");
     auto layout=new QVBoxLayout(this);layout->setContentsMargins(0,0,0,0);layout->setSpacing(14);
     auto top=new QHBoxLayout;tabs=new QTabBar;tabs->setObjectName("mailTabs");for(const auto &label:{"全部","未读","收藏","已删除"})tabs->addTab(label);
-    top->addWidget(tabs);top->addStretch();layout->addLayout(top);
-    auto filters=new QHBoxLayout;filters->setSpacing(14);
-    filterButton=new MailStyle::Button("启用筛选");filterButton->setObjectName("mailFilter");filters->addWidget(filterButton);filters->addStretch();layout->addLayout(filters);
+    top->setSpacing(10);top->addWidget(tabs);
+    filterButton=new MailStyle::Button("启用筛选");filterButton->setObjectName("mailFilter");top->addWidget(filterButton);addPageHeader(layout,"Mail",top);
     rows=new QTreeWidget;rows->setObjectName("mailRows");rows->setRootIsDecorated(false);rows->setAlternatingRowColors(true);rows->setMouseTracking(true);
     rows->setItemDelegate(new MailDelegate(rows));rows->setHeaderLabels({"邮件","时间","操作"});rows->setSelectionMode(QAbstractItemView::SingleSelection);
     rows->setSelectionBehavior(QAbstractItemView::SelectRows);rows->setEditTriggers(QAbstractItemView::NoEditTriggers);rows->setUniformRowHeights(true);

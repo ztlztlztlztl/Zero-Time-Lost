@@ -12,10 +12,9 @@
 SettingWidget::SettingWidget(QWidget *parent):QWidget(parent){
     setAttribute(Qt::WA_StyledBackground,true);setObjectName("settingPage");setStyleSheet(UiPalette::style(UiStyle::sheet,UiPalette::Settings));
     setFocusPolicy(Qt::StrongFocus);
-    auto layout=new QVBoxLayout(this);layout->setContentsMargins(24,16,24,16);
-    addPageHeader(layout,"设置");
+    auto layout=new QVBoxLayout(this);layout->setContentsMargins(24,0,24,16);
     auto scroll=new QScrollArea;scroll->setObjectName("settingsScroll");scroll->setWidgetResizable(true);
-    auto jumps=new QHBoxLayout;jumps->setSpacing(8);layout->addLayout(jumps);
+    auto jumps=new QHBoxLayout;jumps->setSpacing(10);addPageHeader(layout,"设置",jumps);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);auto content=new QWidget;
     auto groups=new QVBoxLayout(content);groups->setSpacing(0);groups->setContentsMargins(0,0,12,20);groups->setSizeConstraint(QLayout::SetMinAndMaxSize);
     m_homePage=new SettingHomePage(this);m_mailPage=new SettingMailPage(this);m_deadlinePage=new SettingDeadlinePage;

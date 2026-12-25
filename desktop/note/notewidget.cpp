@@ -52,12 +52,11 @@ void addDialogHeader(QVBoxLayout *layout,QDialog *dialog){
 }
 NoteWidget::NoteWidget(NoteDepartment *department,QWidget *parent):QWidget(parent),dept(department){
     setAttribute(Qt::WA_StyledBackground,true);setObjectName("notePage");setStyleSheet(UiPalette::style(NoteStyle::sheet));setFocusPolicy(Qt::StrongFocus);
-    auto layout=new QVBoxLayout(this);layout->setContentsMargins(28,22,28,20);layout->setSpacing(18);
-    addPageHeader(layout,"Note");
+    auto layout=new QVBoxLayout(this);layout->setContentsMargins(24,0,24,20);layout->setSpacing(18);
     auto bar=new QHBoxLayout;tabs=new QTabBar;tabs->setObjectName("noteTabs");tabs->setExpanding(false);for(const auto &name:{"纸条","书签","秘密"})tabs->addTab(name);
     filterButton=new NoteStyle::Button("启用筛选",true);filterButton->setObjectName("noteFilter");
     add=new NoteStyle::Button("新增纸条");add->setObjectName("noteAdd");
-    bar->addWidget(tabs);bar->addStretch();bar->addWidget(add);layout->addLayout(bar);
+    bar->setSpacing(10);bar->addWidget(tabs);bar->addWidget(add);addPageHeader(layout,"Note",bar);
     auto filters=new QHBoxLayout;filters->addWidget(filterButton);filters->addStretch();layout->addLayout(filters);
     notice=new QLabel;notice->setObjectName("noteMigrationNotice");notice->setWordWrap(true);notice->setProperty("role","muted");layout->addWidget(notice);
     scroll=new QScrollArea;scroll->setWidgetResizable(true);scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);scroll->setObjectName("noteScroll");
