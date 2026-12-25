@@ -189,7 +189,8 @@ void drawSea(inout vec3 color,vec2 p,vec2 size,float aa){
     float heavy=max(u_weather.y,u_weather.z)*.65+u_storm*.35;
     float edge=smoothstep(12.,58.,p.x)*smoothstep(12.,58.,size.x-p.x);
     float night=mix(.76,1.,u_celestial.z);
-    for(int i=0;i<5;++i){
+    // Keep four distinct blue wave bands behind the clock and weather text.
+    for(int i=0;i<4;++i){
         float n=float(i),seed=hash(vec2(n,41.2));
         float k=(.0068+n*.0018+seed*.0007)*clamp(1000./size.x,.72,1.35);
         // Noise depends only on layer and time, so a whole band moves together.

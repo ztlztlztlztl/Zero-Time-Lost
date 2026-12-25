@@ -300,7 +300,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
 
 ## Phase 4　Qt 首页与邮件（9 项）
 
-- [ ] Step 4.1: 天气背景（Q05）
+- [x] Step 4.1: 天气背景（Q05）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`#page-home #shaderCanvas · celestial() / conditions() / applyLive()`
   - **目标文件**　`desktop/home/shaders/weather.frag`、`desktop/home/homebackgroundshader.cpp`
   - **实现指南**　T1–T3、T5。仅将高德实况映射到云雾、雨雪和风，按系统时间循环日月，保留四层蓝浪。避让文字，移除天气和昼夜测试开关。保留原生时钟、天气服务、着色器 uniform 契约与降级路径。 前置 A。
@@ -634,3 +634,4 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **实现指南**　T1–T3、T5。托盘和自启动用灰蓝开关行。目录、完整备份、恢复和统计独立成组。保留托盘、自启、目录、备份及恢复槽。
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 打开目录仍定位原位置。② 取消恢复不更改文件。
+
