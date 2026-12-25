@@ -3,6 +3,7 @@
 #include "settingcontrols.h"
 #include "paths.h"
 #include "cloudconnection.h"
+#include <QGroupBox>
 GeneralSettings::GeneralSettings(Section section,QWidget *parent):QWidget(parent){
     retry.setInterval(5000);connect(&retry,&QTimer::timeout,this,[this]{QSettings pending;syncSettings(pending);});
     auto form=SettingControls::form(this);QSettings settings;
@@ -22,7 +23,9 @@ GeneralSettings::GeneralSettings(Section section,QWidget *parent):QWidget(parent
         connect(key,&QLineEdit::editingFinished,this,[this,key]{const auto value=key->text().trimmed();key->setText(value);QSettings s;if(s.value("weatherKey").toString()==value)return;s.setValue("weatherKey",value);syncSettings(s);emit CloudConnection::instance()->syncRequested();emit applied();});
         toggle("界面动效","animation",true);
     }else if(section==DDL){
+        auto quietGroup=new QGroupBox("静默时段");auto outerForm=form;form=SettingControls::form(quietGroup);
         number("静默开始","quietStart",23,0,23," 时");number("静默结束（相同=关闭）","quietEnd",7,0,23," 时");
+        form=outerForm;form->addRow(quietGroup);
     }else if(section==Note){
         number("秘密闲置关闭（0=关闭）","idleMinutes",5,0,120," 分钟");
         auto password=new SettingButton("初始化");password->setObjectName("secretPasswordAction");form->addRow(password);

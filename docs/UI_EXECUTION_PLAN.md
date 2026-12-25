@@ -19,7 +19,7 @@
 | B | Q09 需要收信成功时间。Q34 的轮询字段和账号列表可直接实施，逐账号检测结果与时间按 Step 7.5 的后续联调接入。Q10、Q11 需要发件人过滤和读态写入。Q13、M13 的格式选择依赖现有正文解析或另行补齐的显示模型。 |
 | C | Q22 修改时间、Q24 整库会话和 Q26 抽屉保存冲突依赖真实保存与锁定路径。M14–M19 及 M20 的只读限制还须服务端覆盖直接写入、排序、通用变更及助手代写，M17 需要已同步的书签。 |
 | D | Q28、Q28a、M20 依赖帮助意图、结构化 brief、历史去重与每日调度。Q29 依赖待确认参数。普通消息继续绑定 content。 |
-| E | Q36、Q36a 依赖 calendar.advanceMinutesList 和分渠道回执，按实例、版本及提前量区分。界面不推送或调度。 |
+| E | Q36 设置界面可用现有单值验收。多提醒点、取消日历静默和 Q36a 完整通知依赖 `calendar.advanceMinutesList`、真实事件载荷和分渠道回执，按实例、版本及提前量区分。技术入口见 Step 7.7 的后续联调待办。 |
 | F | Q40a、Q42–45 的自动填充依赖真实读取结果与脏字段保护，保留手动读取。 |
 | G | Q16 在本步骤接入空白格单击创建，并保留双击查看；Q17、M08 需要实例级命中和显示节点。首尾配对或编辑绑定缺失时，另开交互任务接入。 |
 
@@ -545,12 +545,18 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 授权码掩码显示。② 非法端口不能通过验证。
 
-- [ ] Step 7.7: 全局提前提醒（Q36）
+- [x] Step 7.7: 全局提前提醒设置界面（Q36）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`settingCards() · 全局提前提醒 / #mins`
   - **目标文件**　`desktop/setting/generalsettings.cpp`、`desktop/setting/settingdeadlinepage.cpp`
-  - **实现指南**　T1–T3、T5。去掉静默时段设置，将单选提前量改成可多选的全局提醒点。已选时间按提前量从大到小排成可移除标签，不允许重复，保留原标签库。仅展示已支持的设置模型，保留单项提醒开关。 前置 E。
+  - **实现指南**　T1–T3、T5。先整理 Calendar 页的提醒区。`SettingDeadlinePage` 沿用 `defaultAdvance`、`DeadlineBasicalConfig::remindTime` 和 `resetUI()`，当前显示一个真实的默认提前量，保留秒数读写及 `-1` 的“从不”选项。`GeneralSettings::DDL` 将静默起止控件收在同一组，继续显示和保存实际生效的时段，直到桌面与服务端取消静默判断后再移除。保持原 Calendar 和 Note 标签库及单项提醒开关的行为。
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
-  - **人工验收标准**　① 选提前 60、15 分钟再打开仍见两项。② 凌晨 02:00的测试 DDL 也能收到通知。
+  - **人工验收标准**　① 改为现有有效提前量，重开后回显，切换“从不”也能保存和回显。② 静默起止项仍可读取和修改，Calendar 与 Note 页均可按原流程操作各自的常用标签。
+  - **补充意见**　Q 检查和上述人工验收通过后即可勾选 7.7，继续 7.8。多值保存、凌晨通知和渠道回执在下述待办中验收。当前设置页只编辑真实单值，复选标签和移除操作随列表模型一起上线。
+  - **后续联调待办（Q36 与 Q36a）**　按[原计划的技术工作](UI_PLAN.md#已授权的技术工作)第 5 项实施。
+    1. **列表模型与设置绑定**　从 `desktop/manager/configmanager.*` 的 `DeadlineBasicalConfig` 入手，在 `desktop/app/cloudsync.cpp` 接通 `settings/shared.calendar.advanceMinutesList` 的上传、下发和回显。在 `server/validation.py` 的共享设置校验限制为不重复的 1–10080 整数分钟。列表是唯一的提前量来源，空列表没有提前点。`SettingDeadlinePage` 读取真实列表并按降序显示可移除标签，增删走同一保存路径。`desktop/deadline/deadlineeditor.cpp` 的 `remind` 开关继续控制单项是否参与调度，调度停止消费单项 `advanceMinutes`。
+    2. **静默与触发入口**　同时清理 `desktop/app/appcontext.cpp` 和 `desktop/app/cloudsync.cpp` 的 `setQuiet`、静默值上传及回填，以及 `desktop/department/ddldepartment.cpp::checkReminders`、`server/jobs.py::scan_reminders` 的静默判断。两端使用每个提前点计算触发时间，保留完成、暂停、截止和稍后提醒规则，以及邮件发件人静音。事件键保留实例和版本，并用提前分钟数区分各提前点。静默判断退出后再移除设置控件。
+    3. **渠道与回执**　`server/store.py` 与 `server/app.py` 将企微投递和桌面待收分开记录。现有 `GET /v1/reminders/pending` 读取共享待发状态，企微投递成功后的事件需要仍可供桌面拉取并按 `eventKey` 回执。桌面使用事件自带的标题、截止时间和本次提前量。云端模式需避免本地扫描和云端补拉为同一事件各弹一次。
+    4. **联调验收**　保存 60、15 分钟，重开并同步后仍得到两项。创建业务时区 02:00 截止的测试 DDL，确认 01:00、01:45 两个提前点分别送达桌面和企微各一次。重连补收桌面未回执事件，已回执事件不再弹出。完整链路通过后记录 Q36 与 Q36a 对应验收结果。
 
 - [ ] Step 7.8: 桌面 DDL 通知（Q36a）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`notifyDDL() · 提醒预览`

@@ -3,9 +3,10 @@
 #include "configmanager.h"
 #include "constants.h"
 #include "tagrules.h"
+#include <QGroupBox>
 SettingDeadlinePage::SettingDeadlinePage(QWidget *parent,bool noteScope):QWidget(parent),noteScope(noteScope){
     auto layout=new QVBoxLayout(this);layout->setContentsMargins(0,0,0,0);layout->setSpacing(14);
-    auto fields=new QWidget;auto form=SettingControls::form(fields);advance=new NoWheelComboBox;
+    auto fields=new QGroupBox("全局提前提醒");auto form=SettingControls::form(fields);advance=new NoWheelComboBox;
     advance->setObjectName("defaultAdvance");
     for(const auto &item:ZTL::Setting::deadlinePage::remindTime)advance->addItem(item.first,item.second);
     form->addRow(SettingControls::label("默认提前提醒"),advance);layout->addWidget(fields);fields->setVisible(!noteScope);
