@@ -39,18 +39,27 @@ private:
     bool deciding=false;
 };
 
-QString passwordInput(QWidget *parent,const QString &title,const QString &label,bool *ok){
-    QInputDialog dialog(parent);dialog.setObjectName("notePasswordDialog");dialog.setWindowTitle(title);dialog.setStyleSheet(UiPalette::style(NoteStyle::sheet));
-    dialog.setInputMode(QInputDialog::TextInput);dialog.setTextEchoMode(QLineEdit::Password);dialog.setLabelText(label);dialog.setOption(QInputDialog::NoButtons);
-    auto buttons=new QDialogButtonBox;auto accept=new NoteStyle::Button("确认"),cancel=new NoteStyle::Button("取消");
-    buttons->addButton(accept,QDialogButtonBox::AcceptRole);buttons->addButton(cancel,QDialogButtonBox::RejectRole);dialog.layout()->addWidget(buttons);
-    accept->setDefault(true);cancel->setAutoDefault(false);
-    QObject::connect(buttons,&QDialogButtonBox::accepted,&dialog,&QDialog::accept);QObject::connect(buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
-    for(auto input:dialog.findChildren<QLineEdit*>())QObject::connect(input,&QLineEdit::returnPressed,&dialog,&QDialog::accept);
-    for(auto caption:dialog.findChildren<QLabel*>())caption->setWordWrap(true);
-    NoteStyle::placeDialog(dialog,parent,QSize(480,220),false);
-    QTimer::singleShot(0,&dialog,[&]{NoteStyle::placeDialog(dialog,parent,QSize(480,220),false);});
-    *ok=PopupPolicy::exec(dialog)==QDialog::Accepted;auto value=dialog.textValue();dialog.setTextValue({});return value;
+QString passwordInput(QWidget *parent,const QString &title,const QString &label,bool *ok,const QString &description={}){
+    QDialog dialog(parent,Qt::Dialog|Qt::FramelessWindowHint);dialog.setObjectName("notePasswordDialog");dialog.setWindowTitle(title);
+    auto shadow=new QGraphicsDropShadowEffect(&dialog);shadow->setBlurRadius(80);shadow->setOffset(0,16);shadow->setColor(QColor(0,0,0,51));dialog.setGraphicsEffect(shadow);
+    dialog.setStyleSheet(UiPalette::style(NoteStyle::sheet+QStringLiteral(R"qss(
+QDialog#notePasswordDialog { background:#14171c; border:1px solid #262c36; border-radius:14px; }
+QLabel#notePasswordDescription { color:#9ba3b0; font-size:13px; }
+QLabel#notePasswordLabel { color:#edf0f5; font-size:12px; }
+QLineEdit#notePasswordInput { background:#13161b; border:1px solid #343c4a; border-radius:6px; padding:7px 11px; color:#edf0f5; }
+)qss")));
+    auto layout=new QVBoxLayout(&dialog);layout->setContentsMargins(22,20,22,22);layout->setSpacing(12);
+    auto heading=new QLabel(title);heading->setObjectName("noteDialogHeading");layout->addWidget(heading);
+    if(!description.isEmpty()){auto detail=new QLabel(description);detail->setObjectName("notePasswordDescription");detail->setWordWrap(true);layout->addWidget(detail);}
+    auto caption=new QLabel(label);caption->setObjectName("notePasswordLabel");layout->addWidget(caption);
+    auto input=new QLineEdit;input->setObjectName("notePasswordInput");input->setEchoMode(QLineEdit::Password);input->setClearButtonEnabled(true);layout->addWidget(input);
+    auto buttons=new QDialogButtonBox;auto accept=new NoteStyle::Button("确认"),cancel=new NoteStyle::Button("取消",true);
+    accept->setDefault(true);cancel->setAutoDefault(false);buttons->addButton(cancel,QDialogButtonBox::RejectRole);buttons->addButton(accept,QDialogButtonBox::AcceptRole);layout->addWidget(buttons);
+    QObject::connect(accept,&QPushButton::clicked,&dialog,&QDialog::accept);QObject::connect(cancel,&QPushButton::clicked,&dialog,&QDialog::reject);
+    QObject::connect(input,&QLineEdit::returnPressed,&dialog,&QDialog::accept);
+    NoteStyle::placeDialog(dialog,parent,QSize(510,description.isEmpty()?210:230),false);
+    QTimer::singleShot(0,&dialog,[&]{input->setFocus();NoteStyle::placeDialog(dialog,parent,QSize(510,description.isEmpty()?210:230),false);});
+    *ok=PopupPolicy::exec(dialog)==QDialog::Accepted;auto value=input->text();input->clear();return value;
 }
 
 void addDialogFields(QVBoxLayout *layout,NoteFields *fields){
@@ -114,12 +123,13 @@ NoteWidget::NoteWidget(NoteDepartment *department,QWidget *parent):QWidget(paren
 bool NoteWidget::ensureUnlocked(bool singleItem) {
     if(singleItem&&dept->hasSecretSession())return dept->unlockSecretSession({});
     if(!singleItem&&dept->unlocked()) return true;
-    bool ok=false;QString password=passwordInput(this,dept->exists()?"解锁私人信息":"首次创建加密密库",
-        dept->exists()?"请输入主密码":"设置至少10字符的主密码；遗忘无法找回",&ok);
+    bool ok=false;const bool existing=dept->exists();QString password=passwordInput(this,existing?"解锁私人信息":"初始化私人密库",
+        existing?"请输入主密码":"设置至少10字符的主密码；遗忘无法找回",&ok,
+        existing?"解锁后，本次会话可查看全部秘密。":"设置主密码以加密保存秘密。请再次输入确认。");
     if(!ok){password.fill(QChar(0));return false;}
     bool result;
     if(!dept->exists()) {
-        auto confirm=passwordInput(this,"确认主密码","再次输入",&ok);const bool matches=confirm==password;confirm.fill(QChar(0));
+        auto confirm=passwordInput(this,"确认主密码","再次输入相同的主密码",&ok,"请再次输入主密码以完成密库初始化。");const bool matches=confirm==password;confirm.fill(QChar(0));
         if(!ok||!matches) {password.fill(QChar(0));QMessageBox::warning(this,"未创建","两次密码不一致");return false;}
         result=dept->create(password);
     } else result=singleItem?dept->unlockSecretSession(password):dept->unlock(password);

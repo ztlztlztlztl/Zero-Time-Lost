@@ -460,7 +460,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 打开纸条后网格不跳动，关闭再点书签笔头只打开编辑栏。② 模拟保存冲突后切换卡片，原草稿和错误提示仍在。③ 抽屉无蓝色遮罩，标题高 36，底部三键左右分组。
 
-- [ ] Step 6.7: 密库验证框（Q27）
+- [x] Step 6.7: 密库验证框（Q27）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`unlock() / initVault() · #veil .pop`
   - **目标文件**　`desktop/note/notewidget.cpp`
   - **实现指南**　T3–T5。14px 圆角，标题写“解锁私人信息”，说明解锁后本次会话可查看全部秘密。确认主按钮、取消次按钮，初始化分支保留二次输入。沿用 ensureUnlocked、密码验证和取消分支。
