@@ -472,6 +472,8 @@ CloudSettings::CloudSettings(QWidget *parent) : QWidget(parent) {
     pairDisplay->setObjectName("cloudPairCodeDisplay");
     pairDisplay->setTextInteractionFlags(Qt::TextSelectableByMouse);
     auto pairFont = pairDisplay->font();
+    pairFont.setFamily("Consolas");
+    pairFont.setStyleHint(QFont::Monospace);
     pairFont.setPointSize(22);
     pairFont.setBold(true);
     pairDisplay->setFont(pairFont);
@@ -526,12 +528,26 @@ CloudSettings::CloudSettings(QWidget *parent) : QWidget(parent) {
     devBtns->addStretch();
     form->addRow(QString(), devBtns);
 
-    auto loadDevices = [devicesList, status] {
+    struct DeviceState { quint64 generation = 0; quint64 load = 0; bool revoking = false; };
+    auto deviceState = QSharedPointer<DeviceState>::create();
+    QPointer<CloudSettings> deviceGuard(this);
+    auto updateRevoke = [=] {
+        auto item = devicesList->currentItem();
+        revokeDev->setEnabled(CloudConnection::enabled() && !deviceState->revoking && item && item->isSelected() &&
+                              !item->data(Qt::UserRole).toString().isEmpty());
+    };
+    connect(devicesList, &QListWidget::itemSelectionChanged, this, updateRevoke);
+    updateRevoke();
+    auto loadDevices = [=] {
         if (!CloudConnection::enabled()) {
             devicesList->clear();
+            updateRevoke();
             return;
         }
-        CloudConnection::instance()->requestMethod("GET", "/v1/devices", {}, [devicesList, status](const QJsonObject &r, const QString &err) {
+        const auto generation = deviceState->generation;
+        const auto load = ++deviceState->load;
+        CloudConnection::instance()->requestMethod("GET", "/v1/devices", {}, [=](const QJsonObject &r, const QString &err) {
+            if (!deviceGuard || generation != deviceState->generation || load != deviceState->load) return;
             if (!err.isEmpty()) {
                 status->setText(err);
                 return;
@@ -541,12 +557,37 @@ CloudSettings::CloudSettings(QWidget *parent) : QWidget(parent) {
                 const auto d = v.toObject();
                 if (d["revoked"].toBool())
                     continue;
-                auto *item = new QListWidgetItem(d["name"].toString() + " (" + d["kind"].toString() + ")");
+                const auto name = d["name"].toString();
+                const auto lastSeen = d["lastSeen"].toInteger();
+                const auto time = lastSeen > 0 ? QDateTime::fromSecsSinceEpoch(lastSeen).toString("yyyy-MM-dd HH:mm:ss") : QString();
+                auto *item = new QListWidgetItem(name + (time.isEmpty() ? QString() : " " + time));
                 item->setData(Qt::UserRole, d["id"].toString());
+                item->setData(Qt::UserRole + 1, name);
                 devicesList->addItem(item);
+                auto row = new QWidget;
+                auto rowLayout = new QHBoxLayout(row);
+                rowLayout->setContentsMargins(4, 2, 4, 2);
+                auto nameLabel = new QLabel(name);
+                nameLabel->setTextFormat(Qt::PlainText);
+                rowLayout->addWidget(nameLabel, 1);
+                if (!time.isEmpty()) {
+                    auto timeLabel = new QLabel(time);
+                    timeLabel->setProperty("role", "muted");
+                    rowLayout->addWidget(timeLabel);
+                }
+                item->setSizeHint(row->sizeHint());
+                devicesList->setItemWidget(item, row);
             }
+            updateRevoke();
         });
     };
+    connect(CloudConnection::instance(), &CloudConnection::settingsChanged, this, [=] {
+        ++deviceState->generation;
+        ++deviceState->load;
+        deviceState->revoking = false;
+        devicesList->clear();
+        updateRevoke();
+    });
     connect(genPair, &QPushButton::clicked, this, [=] {
         if (!CloudConnection::enabled()) {
             status->setText("请先启用个人云端");
@@ -578,21 +619,39 @@ CloudSettings::CloudSettings(QWidget *parent) : QWidget(parent) {
         });
     });
     connect(refreshDev, &QPushButton::clicked, this, loadDevices);
-    connect(revokeDev, &QPushButton::clicked, this, [this, devicesList, status, loadDevices] {
+    connect(revokeDev, &QPushButton::clicked, this, [=] {
+        if (!CloudConnection::enabled() || deviceState->revoking) return;
         auto *item = devicesList->currentItem();
-        if (!item) {
-            status->setText("请先选择要解绑的设备");
-            return;
-        }
+        if (!item || !item->isSelected()) return;
         const auto id = item->data(Qt::UserRole).toString();
-        CloudConnection::instance()->requestMethod("DELETE", "/v1/devices/" + id, {}, [status, loadDevices](const QJsonObject &result, const QString &err) {
+        const auto name = item->data(Qt::UserRole + 1).toString();
+        if (id.isEmpty()) return;
+        const auto generation = deviceState->generation;
+        QMessageBox confirmation(QMessageBox::Warning, "解绑设备", name + "\n解绑后，此设备将无法访问当前云端",
+                                 QMessageBox::NoButton, this);
+        confirmation.setTextFormat(Qt::PlainText);
+        auto confirm = confirmation.addButton("解绑", QMessageBox::AcceptRole);
+        auto cancel = confirmation.addButton("取消", QMessageBox::RejectRole);
+        confirmation.setDefaultButton(cancel);
+        confirmation.setEscapeButton(cancel);
+        confirmation.exec();
+        if (!deviceGuard || generation != deviceState->generation || !CloudConnection::enabled() ||
+            deviceState->revoking || confirmation.clickedButton() != confirm) return;
+        deviceState->revoking = true;
+        updateRevoke();
+        CloudConnection::instance()->requestMethod("DELETE", "/v1/devices/" + id, {}, [=](const QJsonObject &result, const QString &err) {
+            if (!deviceGuard || generation != deviceState->generation) return;
+            deviceState->revoking = false;
+            updateRevoke();
             if (!err.isEmpty()) {
                 status->setText(err);
                 return;
             }
-            status->setText(result["ok"].isBool()
-                                ? (result["ok"].toBool() ? "设备已解绑" : "本次无变更")
-                                : "设备解绑响应无效");
+            if (!result["ok"].isBool()) {
+                status->setText("设备解绑响应无效");
+                return;
+            }
+            status->setText(result["ok"].toBool() ? "设备已解绑" : "本次无变更");
             loadDevices();
         });
     });
