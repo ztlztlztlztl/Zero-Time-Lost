@@ -581,7 +581,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 未初始化显示初始化。② 已初始化显示修改密码。
 
-- [ ] Step 7.11: 个人云分段栏（Q39）
+- [x] Step 7.11: 个人云分段栏（Q39）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`settingCards() · cloud / #loadstate / section`
   - **目标文件**　`desktop/setting/cloudsettings.cpp`
   - **实现指南**　T1–T3、T5。连接与设备、云端集成、数据维护三段导航。按现有 section 分组，切换只改变可见区域。只切换已创建的子容器，不重复连接 CloudSettings。

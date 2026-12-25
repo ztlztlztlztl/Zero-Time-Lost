@@ -125,7 +125,38 @@ CloudSettings::CloudSettings(QWidget *parent) : QWidget(parent) {
     auto layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(20);
-    auto section = [=](const QString &name, const QString &title, const QString &description) {
+    auto segments = new QFrame;
+    segments->setObjectName("cloudSegments");
+    segments->setStyleSheet("QFrame#cloudSegments { background:#13161b; border-radius:9px; }"
+                            "QPushButton { border:0; border-radius:6px; padding:7px 11px; color:#9ba3b0; background:transparent; }"
+                            "QPushButton:checked { background:rgba(148,136,220,36); color:#9488dc; }");
+    auto segmentLayout = new QHBoxLayout(segments);
+    segmentLayout->setContentsMargins(3, 3, 3, 3);
+    segmentLayout->setSpacing(2);
+    auto buttons = new QButtonGroup(this);
+    const QStringList titles{"连接与设备", "云端集成", "数据维护"};
+    for (int i = 0; i < titles.size(); ++i) {
+        auto button = new QPushButton(titles[i]);
+        button->setCheckable(true);
+        buttons->addButton(button, i);
+        segmentLayout->addWidget(button);
+    }
+    segmentLayout->addStretch();
+    layout->addWidget(segments);
+    auto pages = new QStackedWidget;
+    layout->addWidget(pages);
+    QList<QVBoxLayout *> pageLayouts;
+    for (int i = 0; i < titles.size(); ++i) {
+        auto page = new QWidget;
+        auto pageLayout = new QVBoxLayout(page);
+        pageLayout->setContentsMargins(0, 0, 0, 0);
+        pageLayout->setSpacing(20);
+        pages->addWidget(page);
+        pageLayouts.append(pageLayout);
+    }
+    connect(buttons, &QButtonGroup::idClicked, pages, &QStackedWidget::setCurrentIndex);
+    buttons->button(0)->setChecked(true);
+    auto section = [=](int page, const QString &name, const QString &title, const QString &description) {
         auto group = new QGroupBox(title);
         group->setObjectName("cloudSection" + name);
         auto form = SettingControls::form(group);
@@ -133,15 +164,48 @@ CloudSettings::CloudSettings(QWidget *parent) : QWidget(parent) {
         note->setProperty("role", "muted");
         note->setWordWrap(true);
         form->addRow(note);
-        layout->addWidget(group);
+        pageLayouts[page]->addWidget(group);
         return form;
     };
-    auto connectionForm = section("Connection", "连接与设备", "连接修改测试通过后应用。配对与设备管理使用当前连接。");
-    auto mpForm = section("MiniProgram", "小程序接入", "管理微信登录所需的应用身份。配置从当前服务器读取。");
-    auto aiForm = section("AI", "AI 与简报", "管理 DeepSeek 凭据、简报时间与联网权限。");
-    auto wecomForm = section("Wecom", "企微通知", "管理消息推送与接收。发送测试推送使用服务器已保存的设置。");
-    auto siteForm = section("Site", "个人主页", "管理公开展示的网站名称与备案信息。");
-    auto maintenanceForm = section("Maintenance", "数据维护", "同步冲突、备份恢复与旧数据迁移。");
+    auto connectionForm = section(0, "Connection", "连接与设备", "连接修改测试通过后应用。配对与设备管理使用当前连接。");
+    auto mpForm = section(1, "MiniProgram", "小程序接入", "管理微信登录所需的应用身份。配置从当前服务器读取。");
+    auto aiForm = section(1, "AI", "AI 与简报", "管理 DeepSeek 凭据、简报时间与联网权限。");
+    auto wecomForm = section(1, "Wecom", "企微通知", "管理消息推送与接收。发送测试推送使用服务器已保存的设置。");
+    auto siteForm = section(1, "Site", "个人主页", "管理公开展示的网站名称与备案信息。");
+    auto maintenanceForm = section(2, "Maintenance", "数据维护", "同步冲突、备份恢复与旧数据迁移。");
+    QTimer::singleShot(0, this, [=] {
+        auto search = window()->findChild<QLineEdit *>("settingsSearch");
+        if (!search) return;
+        connect(search, &QLineEdit::textChanged, this, [=](const QString &text) {
+            const auto query = text.trimmed();
+            if (query.isEmpty()) return;
+            auto ancestor = parentWidget();
+            while (ancestor && !qobject_cast<QScrollArea *>(ancestor)) ancestor = ancestor->parentWidget();
+            auto scroll = qobject_cast<QScrollArea *>(ancestor);
+            for (int i = 0; i < pages->count(); ++i) {
+                const auto labels = pages->widget(i)->findChildren<QLabel *>();
+                for (auto label : labels) {
+                    if (label->text().contains(query, Qt::CaseInsensitive)) {
+                        buttons->button(i)->setChecked(true);
+                        pages->setCurrentIndex(i);
+                        auto anchor = label->parentWidget();
+                        while (anchor && !qobject_cast<QGroupBox *>(anchor)) anchor = anchor->parentWidget();
+                        if (scroll && anchor) scroll->ensureWidgetVisible(anchor);
+                        return;
+                    }
+                }
+                const auto groups = pages->widget(i)->findChildren<QGroupBox *>();
+                for (auto group : groups) {
+                    if (group->title().contains(query, Qt::CaseInsensitive)) {
+                        buttons->button(i)->setChecked(true);
+                        pages->setCurrentIndex(i);
+                        if (scroll) scroll->ensureWidgetVisible(group);
+                        return;
+                    }
+                }
+            }
+        });
+    });
     auto form = connectionForm;
     QSettings settings;
     auto setup = new SettingButton("客户端配置向导");
