@@ -646,7 +646,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 读取后两类号码不混淆。② 长标题仍可定位光标。
 
-- [ ] Step 7.19: 数据维护卡组（Q46）
+- [x] Step 7.19: 数据维护卡组（Q46）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`settingCards() · maintenance / resolveConflict()`
   - **目标文件**　`desktop/setting/cloudsettings.cpp`
   - **实现指南**　T1–T3、T5。只留“立即同步”“处理冲突”“迁移上云”三个短按钮，按此顺序横排。窄窗换行，保留说明、确认与进度区，不用 2×2 网格。保留同步、冲突选择、迁移确认与进度信号。

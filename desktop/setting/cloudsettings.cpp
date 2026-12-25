@@ -7,6 +7,40 @@
 #include <functional>
 
 namespace {
+class MaintenanceFlow : public QLayout {
+public:
+    explicit MaintenanceFlow(QWidget *parent = nullptr) : QLayout(parent) { setContentsMargins(0, 0, 0, 0); setSpacing(10); }
+    ~MaintenanceFlow() override { while (auto item = takeAt(0)) delete item; }
+    void addItem(QLayoutItem *item) override { items.append(item); }
+    int count() const override { return items.size(); }
+    QLayoutItem *itemAt(int index) const override { return items.value(index); }
+    QLayoutItem *takeAt(int index) override { return index >= 0 && index < items.size() ? items.takeAt(index) : nullptr; }
+    Qt::Orientations expandingDirections() const override { return {}; }
+    bool hasHeightForWidth() const override { return true; }
+    int heightForWidth(int width) const override { return arrange(QRect(0, 0, width, 0), false); }
+    QSize sizeHint() const override { return minimumSize(); }
+    QSize minimumSize() const override {
+        QSize size;
+        for (auto item : items) size = size.expandedTo(item->minimumSize());
+        return size;
+    }
+    void setGeometry(const QRect &rect) override { QLayout::setGeometry(rect); arrange(rect, true); }
+private:
+    int arrange(const QRect &rect, bool apply) const {
+        int x = rect.x(), y = rect.y(), lineHeight = 0;
+        for (auto item : items) {
+            const auto size = item->sizeHint();
+            if (x > rect.x() && x + size.width() > rect.x() + rect.width()) {
+                x = rect.x(); y += lineHeight + spacing(); lineHeight = 0;
+            }
+            if (apply) item->setGeometry(QRect(QPoint(x, y), size));
+            x += size.width() + spacing();
+            lineHeight = qMax(lineHeight, size.height());
+        }
+        return y + lineHeight - rect.y();
+    }
+    QList<QLayoutItem *> items;
+};
 struct CredentialField {
     QString key;
     QString caption;
@@ -414,11 +448,18 @@ CloudSettings::CloudSettings(QWidget *parent) : QWidget(parent) {
             });
     });
     form = maintenanceForm;
+    auto maintenanceActions = new QWidget;
+    auto maintenanceFlow = new MaintenanceFlow(maintenanceActions);
     for (const auto &action : QStringList{"立即同步", "处理同步冲突", "服务器恢复后重新协商同步"}) {
         auto button = new SettingButton(action);
-        if (action == "服务器恢复后重新协商同步")
+        if (action == "服务器恢复后重新协商同步") {
             button->setObjectName("cloudReconnect");
-        form->addRow(button);
+            button->setParent(maintenanceActions);
+            button->hide();
+        } else {
+            if (action == "处理同步冲突") button->setText("处理冲突");
+            maintenanceFlow->addWidget(button);
+        }
         connect(button, &QPushButton::clicked, this, [this, action] {
             auto connection = CloudConnection::instance();
             if (action == "立即同步")
@@ -431,9 +472,10 @@ CloudSettings::CloudSettings(QWidget *parent) : QWidget(parent) {
                 emit connection->reconnectRequested();
         });
     }
-    auto migrate = new SettingButton("一键迁移本机旧数据与密库上云");
+    auto migrate = new SettingButton("迁移上云");
     migrate->setObjectName("cloudMigrateV2");
-    form->addRow(migrate);
+    maintenanceFlow->addWidget(migrate);
+    form->addRow(maintenanceActions);
     connect(migrate, &QPushButton::clicked, CloudConnection::instance(), &CloudConnection::migrateRequested);
 
     form = mpForm;
