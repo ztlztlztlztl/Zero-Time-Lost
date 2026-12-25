@@ -220,6 +220,12 @@ class AgentService:
         return None, None
 
     def chat(self, user_text):
+        return self._chat(user_text, allow_write_actions=True)
+
+    def chat_readonly(self, user_text):
+        return self._chat(user_text, allow_write_actions=False)
+
+    def _chat(self, user_text, allow_write_actions):
         text = (user_text or "").strip()
         if not text:
             raise ValueError("消息内容不能为空")
@@ -277,6 +283,10 @@ class AgentService:
             bot_msg = self.store.append_chat_message("assistant", reply)
             return {"userMessage": user_msg, "assistantMessage": bot_msg, "pendingAction": None}
 
+        if not allow_write_actions and action in ("create_calendar", "create_note", "mute_sender"):
+            reply = "小程序端为只读设备，不能发起写入操作；请在桌面端完成。"
+            action = "none"
+
         pending = None
         if action in ("create_calendar", "create_note", "mute_sender"):
             pending, err_reply = self.prepare_action(action, params, summary)
@@ -287,8 +297,16 @@ class AgentService:
         return {"userMessage": user_msg, "assistantMessage": bot_msg, "pendingAction": pending}
 
     def confirm_action(self, action_id, wecom_msg_id=""):
+        return self._confirm_action(action_id, wecom_msg_id, allow_write_actions=True)
+
+    def confirm_action_readonly(self, action_id):
+        return self._confirm_action(action_id, allow_write_actions=False)
+
+    def _confirm_action(self, action_id, wecom_msg_id="", allow_write_actions=True):
         def apply(db, action):
             atype = action["actionType"]
+            if not allow_write_actions and atype in ("create_calendar", "create_note", "mute_sender"):
+                raise PermissionError("小程序端为只读设备，不能确认写入操作")
             params = action["params"]
             if atype == "create_calendar":
                 now = dt.datetime.now(dt.timezone.utc).astimezone(calendar_engine.zone_of(calendar_engine.DEFAULT_TZ))

@@ -289,6 +289,8 @@ def create_app(path=None, token=None, background=True, wx_resolver=None):
     def mutate(request: Mutation, who=Depends(principal)):
         if request.kind == "settings" and who["role"] != "admin":
             raise HTTPException(403, "共享设置仅限管理令牌修改")
+        if request.kind in ("note", "order") and who["role"] != "admin":
+            raise HTTPException(403, "小程序端 Note 与书签为只读")
         if request.kind == "mailflag":
             existing = store.get("mailflag", request.id) if request.deleted else None
             payload = existing["payload"] if existing else request.payload
@@ -449,7 +451,7 @@ def create_app(path=None, token=None, background=True, wx_resolver=None):
         except ValueError as error:
             validate_failure(error)
 
-    @client.post("/v1/notes")
+    @admin.post("/v1/notes")
     def note_create(payload: dict):
         note = checked_note(payload)
         if store.get("note", note["id"]):
@@ -459,12 +461,12 @@ def create_app(path=None, token=None, background=True, wx_resolver=None):
         set_order(category, order_ids(category) + [note["id"]])
         return record
 
-    @client.put("/v1/notes/order/{category}")
+    @admin.put("/v1/notes/order/{category}")
     def note_order(category: Literal["1", "2"], body: OrderBody):
         set_order(category, body.ids)
         return {"ok": True, "ids": body.ids}
 
-    @client.put("/v1/notes/{note_id}")
+    @admin.put("/v1/notes/{note_id}")
     def note_update(note_id: str, payload: dict):
         record = store.get("note", note_id)
         if not record or record["deleted"]:
@@ -475,7 +477,7 @@ def create_app(path=None, token=None, background=True, wx_resolver=None):
             raise HTTPException(422, "不能更改条目类别")
         return write("note", note_id, checked_note(merged, note_id), record["rev"])
 
-    @client.delete("/v1/notes/{note_id}")
+    @admin.delete("/v1/notes/{note_id}")
     def note_delete(note_id: str):
         record = store.get("note", note_id)
         if not record or record["deleted"]:
@@ -507,21 +509,21 @@ def create_app(path=None, token=None, background=True, wx_resolver=None):
         except ValueError as error:
             validate_failure(error)
 
-    @client.put("/v1/vault/meta")
+    @admin.put("/v1/vault/meta")
     def vault_meta(body: VaultMetaBody):
         return vault_call(store.put_vault_meta, body.meta, body.base, body.items, body.op)
 
-    @client.post("/v1/vault/items")
+    @admin.post("/v1/vault/items")
     def vault_create(body: VaultItemBody):
         return vault_call(store.put_vault_item, body.item, body.base if body.base is not None else 0, body.op)
 
-    @client.put("/v1/vault/items/{item_id}")
+    @admin.put("/v1/vault/items/{item_id}")
     def vault_update(item_id: str, body: VaultItemBody):
         if body.item.get("id") != item_id:
             raise HTTPException(422, "密库条目 ID 不匹配")
         return vault_call(store.put_vault_item, body.item, body.base, body.op)
 
-    @client.delete("/v1/vault/items/{item_id}")
+    @admin.delete("/v1/vault/items/{item_id}")
     def vault_delete(item_id: str, base: Optional[int] = Query(default=None, ge=0), op: Optional[str] = None):
         return vault_call(store.delete_vault_item, item_id, base, op)
 
@@ -701,13 +703,13 @@ def create_app(path=None, token=None, background=True, wx_resolver=None):
         return {"ok": True}
 
     @client.post("/v1/agent/chat")
-    def post_agent_chat(body: dict):
+    def post_agent_chat(body: dict, who=Depends(principal)):
         message = (body or {}).get("message")
         if message is not None and not isinstance(message, str):
             raise HTTPException(422, "message: 需要字符串")
         message = message or ""
         try:
-            return agent_svc.chat(message)
+            return agent_svc.chat(message) if who["role"] == "admin" else agent_svc.chat_readonly(message)
         except AgentUpstreamError as exc:
             raise
         except ValueError as exc:
@@ -718,9 +720,11 @@ def create_app(path=None, token=None, background=True, wx_resolver=None):
         return agent_svc.test_connection()
 
     @client.post("/v1/agent/actions/{action_id}/confirm")
-    def confirm_agent_action(action_id: str):
+    def confirm_agent_action(action_id: str, who=Depends(principal)):
         try:
-            return agent_svc.confirm_action(action_id)
+            return agent_svc.confirm_action(action_id) if who["role"] == "admin" else agent_svc.confirm_action_readonly(action_id)
+        except PermissionError as exc:
+            raise HTTPException(403, str(exc)) from exc
         except LookupError as exc:
             raise HTTPException(404, str(exc))
         except ValueError as exc:
