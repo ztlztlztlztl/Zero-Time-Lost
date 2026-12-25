@@ -221,7 +221,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　M · 六页静态检查，退出码为 0。
   - **人工验收标准**　① 两个交叉区间共用一条轴，结束节点可区分。② 勾选只完成目标实例，删除不触发详情。
 
-- [ ] Step 3.7: 月历（M09）
+- [x] Step 3.7: 月历（M09）
   - **HTML Demo 参考**　[report/miniprogram.html](../report/miniprogram.html)　`month() · .month-cell / .m-cal-ov / .month-inspector`
   - **目标文件**　`miniprogram/pages/calendar/index.wxml`、`miniprogram/pages/calendar/index.wxss`、`miniprogram/pages/calendar/index.js`（仅本地显示状态）
   - **实现指南**　T3–T5。等宽七列，今日圆和选中底分离。单项显示符号，多项显示总数减一的 +N。下方按日期、农历、数量和完整列表排列。沿用 selectDate 和 dayEvents，保留现有日期键。

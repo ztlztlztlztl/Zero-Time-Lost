@@ -73,6 +73,7 @@ Page({
     month: Number(today.slice(5, 7)),
     cells: [],
     selectedDate: today,
+    selectedLunar: '',
     dayEvents: [],
     monthOccMap: {},
     showModal: false,
@@ -157,15 +158,20 @@ Page({
           date: ds,
           day: cur.getUTCDate(),
           inMonth: cur.getUTCMonth() + 1 === month,
+          isToday: ds === today,
           lunar: a.solarTerm || (a.festivals || [])[0] || a.lunarDay || '',
+          lunarDay: a.lunarDay ? `${a.lunarMonth || ''}${a.lunarDay}` : '',
           holiday: a.statutory ? (a.statutory.isOffDay ? 'rest' : 'work') : '',
-          hasEvents: !!(occMap[ds] && occMap[ds].length)
+          eventCount: (occMap[ds] || []).length,
+          eventSymbol: (occMap[ds] || []).length === 1
+            ? (occMap[ds][0].type === 'interval' ? '●' : occMap[ds][0].type === 'label' ? '#' : '□') : ''
         });
       }
       this.setData({
         cells,
         monthOccMap: occMap,
-        dayEvents: occMap[this.data.selectedDate] || []
+        selectedLunar: (cells.find((cell) => cell.date === this.data.selectedDate) || {}).lunarDay || '',
+        dayEvents: (occMap[this.data.selectedDate] || []).map(formatAgendaItem)
       });
     } catch (err) {
       wx.showToast({ title: err.message || '月历加载失败', icon: 'none' });
@@ -173,18 +179,26 @@ Page({
   },
   selectDate(e) {
     const date = e.currentTarget.dataset.date;
-    this.setData({ selectedDate: date, dayEvents: this.data.monthOccMap[date] || [] });
+    this.setData({
+      selectedDate: date,
+      selectedLunar: (this.data.cells.find((cell) => cell.date === date) || {}).lunarDay || '',
+      dayEvents: (this.data.monthOccMap[date] || []).map(formatAgendaItem)
+    });
   },
   prevMonth() {
     let { year, month } = this.data;
     if (--month < 1) { month = 12; year--; }
+    const selectedDate = `${year}-${month < 10 ? '0' : ''}${month}-01`;
     this.setData({ year, month });
+    this.selectDate({ currentTarget: { dataset: { date: selectedDate } } });
     this.loadMonth();
   },
   nextMonth() {
     let { year, month } = this.data;
     if (++month > 12) { month = 1; year++; }
+    const selectedDate = `${year}-${month < 10 ? '0' : ''}${month}-01`;
     this.setData({ year, month });
+    this.selectDate({ currentTarget: { dataset: { date: selectedDate } } });
     this.loadMonth();
   },
   async completeItem(e) {
