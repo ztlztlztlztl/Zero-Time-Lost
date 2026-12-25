@@ -57,11 +57,12 @@ def render_landing_html(cfg: dict) -> str:
   article h2 {{ margin: 0 0 8px; font-size: 18px; font-weight: 600; color: var(--ink); }}
   article p {{ margin: 0; color: var(--sub); font-size: 14.5px; }}
   footer {{
-    margin-top: 44px; padding-top: 20px; border-top: 1px solid #e5e7eb;
-    text-align: center; font-size: 13px; color: #6b7280;
+    margin-top: 44px; padding-top: 20px; border-top: 1px solid var(--line);
+    text-align: center; font-size: 13px; line-height: 1.75; color: var(--sub);
+    overflow-wrap: anywhere;
   }}
-  footer a {{ color: #4b5563; text-decoration: none; }}
-  footer a:hover {{ text-decoration: underline; }}
+  footer a {{ color: var(--sub); text-decoration: underline; text-underline-offset: 2px; }}
+  footer a:focus-visible {{ outline: 2px solid var(--ink); outline-offset: 3px; }}
 </style>
 </head>
 <body>

@@ -168,7 +168,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　W · 备案页渲染，退出码为 0。
   - **人工验收标准**　① 375 宽三卡无横向滚动。② 1280 宽原文与顺序不变，卡间间隔一致。
 
-- [ ] Step 2.3: 署名与备案链接（FOOT）
+- [x] Step 2.3: 署名与备案链接（FOOT）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`landing() · 署名 / ICP 备案号 / 公安备案号`
   - **目标文件**　`server/landing.py`
   - **实现指南**　T1、T6。页脚用次级文字，长编号可断行，链接保留下划线和可见键盘焦点。保留原 footer 的条件分支、数字提取、链接和 rel 属性。
