@@ -242,7 +242,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　M · 六页静态检查，退出码为 0。
   - **人工验收标准**　① 长主题不挤掉时间和星标。② 点不同卡打开对应邮件。
 
-- [ ] Step 3.10: 邮件详情层（M13）
+- [x] Step 3.10: 邮件详情层（M13）
   - **HTML Demo 参考**　[report/miniprogram.html](../report/miniprogram.html)　`detail() · .reader / 返回 / 纯文本`
   - **目标文件**　`miniprogram/pages/mail/index.wxml`、`miniprogram/pages/mail/index.wxss`、`miniprogram/pages/mail/index.js`（仅本地显示状态）
   - **实现指南**　T1–T3、T5。现有弹层铺为阅读页，返回复用 closeMail，不显示转事务和保存纸条。新增自动、HTML、纯文本三段，保留收藏、静音、删除和正文重试，归档只读。保留 closeMail、toggleStar、muteSender、deleteMail、loadMailBody。 前置 B。

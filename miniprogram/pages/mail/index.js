@@ -1,5 +1,34 @@
 const api = require('../../utils/api');
 
+// Derive the text view from the same cached HTML body; switching views is local.
+function readableBody(html) {
+  const entities = {
+    amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ',
+    ensp: ' ', emsp: ' ', thinsp: ' ', ndash: '–', mdash: '—',
+    hellip: '…', middot: '·', bull: '•', copy: '©', reg: '®',
+    laquo: '«', raquo: '»'
+  };
+  return String(html || '')
+    .replace(/<!--[^]*?-->/g, '')
+    .replace(/<(script|style|head)\b[^>]*>[^]*?<\/\1\s*>/gi, '')
+    .replace(/<(?:[^>"']|"[^"]*"|'[^']*')*>/g, tag => {
+      if (/^<br\b/i.test(tag) || /^<\/(p|div|section|article|header|footer|h[1-6]|li|tr|blockquote|pre)\b/i.test(tag)) return '\n';
+      if (/^<\/(td|th)\b/i.test(tag)) return '\t';
+      return '';
+    })
+    .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (entity, code) => {
+      if (code[0] !== '#') return entities[code.toLowerCase()] || entity;
+      const hex = code[1].toLowerCase() === 'x';
+      const value = parseInt(code.slice(hex ? 2 : 1), hex ? 16 : 10);
+      return value > 0 && value <= 0x10ffff && !(value >= 0xd800 && value <= 0xdfff)
+        ? String.fromCodePoint(value) : '�';
+    })
+    .replace(/\r\n?/g, '\n')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 Page({
   data: {
     category: 'all',
@@ -7,6 +36,9 @@ Page({
     messages: [],
     reading: null,
     bodyHtml: '',
+    bodyText: '',
+    bodyHasHtml: false,
+    bodyMode: 'auto',
     bodyError: '',
     loadingBody: false,
     snapshot: null,
@@ -46,12 +78,12 @@ Page({
   async openMail(e) {
     const mail = this.data.messages[e.currentTarget.dataset.idx];
     if (!mail) return;
-    this.setData({ reading: mail, bodyHtml: '', bodyError: '', loadingBody: false });
+    this.setData({ reading: mail, bodyHtml: '', bodyText: '', bodyHasHtml: false, bodyMode: 'auto', bodyError: '', loadingBody: false });
     if (!mail.read && !mail.readOnly) {
       api.updateMailFlags(mail.account, mail.id, { read: true }).catch(() => {});
     }
     if (mail.readOnly) {
-      this.setData({ bodyHtml: mail.body || '<p>旧账号邮件归档为只读，服务器未缓存正文。</p>' });
+      this.setBodyDisplay(mail.body || '<p>旧账号邮件归档为只读，服务器未缓存正文。</p>');
       return;
     }
     await this.loadMailBody(mail);
@@ -59,19 +91,30 @@ Page({
   async loadMailBody() {
     const mail = this.data.reading;
     if (!mail) return;
-    this.setData({ bodyHtml: '', bodyError: '', loadingBody: true });
+    this.setData({ bodyHtml: '', bodyText: '', bodyHasHtml: false, bodyError: '', loadingBody: true });
     try {
       const res = await api.fetchMailBody(mail.account, mail.id);
       if (res && res.ok === false) throw new Error(res.error || '正文加载失败');
-      this.setData({ bodyHtml: (res.data && res.data.body) || '<p>（正文为空）</p>' });
+      this.setBodyDisplay((res.data && res.data.body) || '<p>（正文为空）</p>');
     } catch (err) {
       this.setData({ bodyError: err.message || '正文加载失败' });
     } finally {
       this.setData({ loadingBody: false });
     }
   },
+  setBodyDisplay(bodyHtml) {
+    this.setData({
+      bodyHtml,
+      bodyText: readableBody(bodyHtml),
+      bodyHasHtml: /<[a-z][^>]*>/i.test(bodyHtml)
+    });
+  },
+  switchBodyMode(e) {
+    const bodyMode = e.currentTarget.dataset.mode;
+    if (['auto', 'html', 'text'].indexOf(bodyMode) !== -1) this.setData({ bodyMode });
+  },
   closeMail() {
-    this.setData({ reading: null, bodyHtml: '' });
+    this.setData({ reading: null, bodyHtml: '', bodyText: '', bodyHasHtml: false });
     this.loadMessages();
   },
   async toggleStar() {

@@ -1,4 +1,5 @@
 <view class="page">
+  <block wx:if="{{!reading}}">
   <view class="mail-tools">
     <view class="mail-segments">
       <view class="mail-segment {{category === 'all' ? 'mail-segment-active' : ''}}" data-c="all" bindtap="switchCat" hover-class="mail-segment-pressed">全部</view>
@@ -28,26 +29,43 @@
     </view>
   </view>
   <view wx:if="{{messages.length === 0}}" class="empty">暂无邮件</view>
+  </block>
 
-  <view class="modal-mask" wx:if="{{reading}}">
-    <view class="modal-box">
-      <view style="font-size:18px;font-weight:600;margin-bottom:6rpx;">{{reading.subject || '(无主题)'}}</view>
-      <view class="faint">发件人：{{reading.from}}</view>
-      <view wx:if="{{reading.readOnly}}" class="archive-label">旧账号邮件 · 只读</view>
-      <view class="mail-body">
-        <rich-text wx:if="{{bodyHtml}}" nodes="{{bodyHtml}}"></rich-text>
-        <view wx:elif="{{bodyError}}" class="mail-body-error">
-          <text>{{bodyError}}</text>
-          <button wx:if="{{!loadingBody}}" class="btn btn-sm" bindtap="loadMailBody">重试</button>
+  <view class="mail-reader-page" wx:if="{{reading}}">
+    <view class="mail-reader-tools">
+      <button class="mail-reader-button mail-reader-back" bindtap="closeMail" hover-class="mail-reader-button-pressed">‹ 返回邮件列表</button>
+    </view>
+    <view class="mail-reader-card">
+      <view class="mail-reader-title">{{reading.subject || '(无主题)'}}</view>
+      <view class="mail-reader-sender">
+        <text class="mail-avatar">{{reading.from[0]}}</text>
+        <view class="mail-reader-meta">
+          <text class="mail-reader-from">{{reading.from}}</text>
+          <view class="mail-reader-account">{{reading.account}} · {{mailView.formatDate(reading.date)}}</view>
         </view>
-        <text wx:elif="{{loadingBody}}" class="muted">正在加载正文…</text>
       </view>
-      <view class="row" style="flex-wrap:wrap;">
-        <button wx:if="{{!reading.readOnly}}" class="btn btn-sm" bindtap="toggleStar">{{reading.starred ? '取消收藏' : '收藏'}}</button>
-        <button wx:if="{{!reading.readOnly}}" class="btn btn-sm" bindtap="muteSender">静音发件人</button>
-        <button wx:if="{{!reading.readOnly}}" class="btn btn-sm btn-danger" bindtap="deleteMail">删除</button>
-        <button class="btn btn-sm btn-primary" bindtap="closeMail">关闭</button>
+      <view wx:if="{{reading.readOnly}}" class="archive-label">旧账号邮件 · 只读</view>
+      <view wx:else class="mail-reader-actions">
+        <button class="mail-reader-button" bindtap="toggleStar" hover-class="mail-reader-button-pressed">{{reading.starred ? '★ 取消收藏' : '☆ 收藏'}}</button>
+        <button class="mail-reader-button" bindtap="muteSender" hover-class="mail-reader-button-pressed">静音发件人</button>
+        <button class="mail-reader-button mail-reader-danger" bindtap="deleteMail" hover-class="mail-reader-button-pressed">删除</button>
       </view>
+    </view>
+    <view class="mail-reader-segments">
+      <button class="mail-reader-segment {{bodyMode === 'auto' ? 'mail-reader-segment-active' : ''}}" data-mode="auto" bindtap="switchBodyMode" hover-class="mail-reader-button-pressed">自动</button>
+      <button class="mail-reader-segment {{bodyMode === 'html' ? 'mail-reader-segment-active' : ''}}" data-mode="html" bindtap="switchBodyMode" hover-class="mail-reader-button-pressed">HTML</button>
+      <button class="mail-reader-segment {{bodyMode === 'text' ? 'mail-reader-segment-active' : ''}}" data-mode="text" bindtap="switchBodyMode" hover-class="mail-reader-button-pressed">纯文本</button>
+    </view>
+    <view class="mail-body">
+      <block wx:if="{{bodyHtml}}">
+        <rich-text wx:if="{{bodyMode === 'html' || (bodyMode === 'auto' && bodyHasHtml)}}" nodes="{{bodyHtml}}"></rich-text>
+        <text wx:else class="mail-body-text" selectable>{{bodyText}}</text>
+      </block>
+      <view wx:elif="{{bodyError}}" class="mail-body-error">
+        <text>{{bodyError}}</text>
+        <button wx:if="{{!loadingBody && !reading.readOnly}}" class="mail-reader-button" bindtap="loadMailBody" hover-class="mail-reader-button-pressed">重试</button>
+      </view>
+      <text wx:elif="{{loadingBody}}" class="mail-reader-loading">正在加载正文…</text>
     </view>
   </view>
 </view>
