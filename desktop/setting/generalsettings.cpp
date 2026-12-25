@@ -34,11 +34,19 @@ GeneralSettings::GeneralSettings(Section section,QWidget *parent):QWidget(parent
         for(const auto &name:{"备份","恢复备份"}){auto button=new SettingButton(name);form->addRow(SettingControls::label(name),button);connect(button,&QPushButton::clicked,this,[this,name]{emit noteAction(name);});}
         form=outerForm;form->addRow(vaultGroup);
     }else{
+        auto switches=new QGroupBox("本机设置");auto outerForm=form;form=SettingControls::form(switches);
         toggle("关闭窗口时隐藏到托盘","closeToTray",true);
-        auto startup=new QCheckBox("随 Windows 启动到托盘");startup->setObjectName("autostart");startup->setChecked(AutoStart::enabled());form->addRow(SettingControls::label("开机自启动"),startup);
-        connect(startup,&QCheckBox::toggled,this,[this,startup](bool checked){QString error;if(!AutoStart::setEnabled(checked,&error)){QSignalBlocker b(startup);startup->setChecked(!checked);emit saveStatus(error);}});
-        auto folder=new SettingButton("打开数据目录");form->addRow(folder);connect(folder,&QPushButton::clicked,this,[]{QDesktopServices::openUrl(QUrl::fromLocalFile(Paths::root()));});
-        for(auto action:{"完整本地备份","恢复完整本地备份","存储统计","配置文件恢复"}){auto button=new SettingButton(action);form->addRow(button);connect(button,&QPushButton::clicked,this,[this,action]{emit noteAction(action);});}
+        auto startup=new QCheckBox;startup->setObjectName("autostart");startup->setChecked(AutoStart::enabled());startup->setText(startup->isChecked()?"on":"off");form->addRow(SettingControls::label("开机自启动到托盘"),startup);
+        connect(startup,&QCheckBox::toggled,this,[this,startup](bool checked){QString error;if(!AutoStart::setEnabled(checked,&error)){QSignalBlocker b(startup);startup->setChecked(!checked);emit saveStatus(error);}startup->setText(startup->isChecked()?"on":"off");});
+        switches->setStyleSheet("QCheckBox::indicator:checked { background-color:#7e94ab; border:1px solid #7e94ab; }");
+        form=outerForm;form->addRow(switches);
+        auto directory=new QGroupBox("数据目录");auto directoryForm=SettingControls::form(directory);
+        auto folder=new SettingButton("打开数据目录");directoryForm->addRow(folder);connect(folder,&QPushButton::clicked,this,[]{QDesktopServices::openUrl(QUrl::fromLocalFile(Paths::root()));});form->addRow(directory);
+        auto backups=new QGroupBox("完整备份");auto backupForm=SettingControls::form(backups);
+        auto restore=new QGroupBox("恢复");auto restoreForm=SettingControls::form(restore);
+        auto storage=new QGroupBox("存储统计");auto storageForm=SettingControls::form(storage);
+        for(auto action:{"完整本地备份","恢复完整本地备份","存储统计","配置文件恢复"}){auto button=new SettingButton(action);if(QString(action)=="完整本地备份")backupForm->addRow(button);else if(QString(action)=="存储统计")storageForm->addRow(button);else restoreForm->addRow(button);connect(button,&QPushButton::clicked,this,[this,action]{emit noteAction(action);});}
+        form->addRow(backups);form->addRow(restore);form->addRow(storage);
         form->addRow(new QLabel("Z.T.L · "+QCoreApplication::applicationVersion()));
     }
 }

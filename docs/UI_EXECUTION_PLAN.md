@@ -653,7 +653,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 三键均可见，无重新协商键。② 进入迁移后取消，不发起导入。
 
-- [ ] Step 7.20: 应用与备份（Q47）
+- [x] Step 7.20: 应用与备份（Q47）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`settingCards() · 本机设置 / backup()`
   - **目标文件**　`desktop/setting/generalsettings.cpp`
   - **实现指南**　T1–T3、T5。托盘和自启动用灰蓝开关行。目录、完整备份、恢复和统计独立成组。保留托盘、自启、目录、备份及恢复槽。
