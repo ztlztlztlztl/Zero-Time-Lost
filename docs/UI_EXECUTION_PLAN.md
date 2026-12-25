@@ -335,7 +335,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 滚到底部两个操作区仍可见。② 切换分类后能继续加载，失败不刷新成功时间。
 
-- [ ] Step 4.6: 发件人筛选行（Q10）
+- [BLOCKED: 缺少发件人过滤字段/API] Step 4.6: 发件人筛选行（Q10）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`mailPage() · query / 发件人`
   - **目标文件**　`desktop/mail/mailsimpledisplaywidget.cpp`、`desktop/mail/mailstyle.h`
   - **实现指南**　T1–T3、T5。筛选按钮选中后展开内联输入、应用和重置，其他模块的筛选保持原布局。沿用 openFilter 和 toggleFilter，限定 Mail 实例。 前置 B。
@@ -634,6 +634,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **实现指南**　T1–T3、T5。托盘和自启动用灰蓝开关行。目录、完整备份、恢复和统计独立成组。保留托盘、自启、目录、备份及恢复槽。
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 打开目录仍定位原位置。② 取消恢复不更改文件。
+
 
 
 
