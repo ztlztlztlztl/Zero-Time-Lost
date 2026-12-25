@@ -32,15 +32,16 @@
   </view>
 
   <view wx:if="{{tab === 'secret'}}">
-    <view class="vault-actions" wx:if="{{!vaultUnlocked}}">
-      <button class="btn btn-sm" bindtap="openUnlock">{{vaultMeta ? '解锁' : '初始化密库'}}</button>
+    <view class="vault-actions" wx:if="{{vaultMeta && !vaultUnlocked}}">
+      <button class="btn btn-sm" bindtap="openUnlock">解锁</button>
     </view>
-    <view class="vault-actions" wx:else>
+    <view class="vault-actions" wx:elif="{{vaultUnlocked}}">
       <view class="row">
         <text class="vault-status">🔓 密库已解锁</text>
         <button class="btn btn-sm" bindtap="lockNow">立即锁定</button>
       </view>
     </view>
+    <view wx:if="{{!vaultMeta}}" class="vault-init-hint">请在桌面端的设置中初始化密库</view>
 
     <view class="vault-list">
       <view class="card vault-title" wx:for="{{vaultTitles}}" wx:key="id" data-id="{{item.id}}" bindtap="onVaultTitleTap">
@@ -63,14 +64,14 @@
     <view wx:if="{{vaultTitles.length === 0}}" class="empty">密库暂无条目</view>
   </view>
 
-  <view class="modal-mask" wx:if="{{showUnlock}}">
-    <view class="modal-box">
-      <view class="title-lg" style="font-size:18px;margin-bottom:16rpx;">{{vaultMeta ? '输入 Note 主密码' : '首次初始化云端密库'}}</view>
-      <input class="input" password="true" placeholder="至少 10 位主密码" value="{{masterPass}}" bindinput="onPassInput" style="margin-bottom:16rpx;" />
-      <view wx:if="{{kdfProgress > 0 && kdfProgress < 100}}" class="muted" style="margin-bottom:12rpx;">正在端侧派生密钥：{{kdfProgress}}%</view>
+  <view class="modal-mask unlock-mask" wx:if="{{showUnlock && vaultMeta}}">
+    <view class="modal-box unlock-panel">
+      <view class="title-lg unlock-heading">输入 Note 主密码</view>
+      <input class="input unlock-input" password="true" placeholder="输入主密码" value="{{masterPass}}" bindinput="onPassInput" disabled="{{unlockBusy}}" />
+      <view wx:if="{{kdfProgress > 0 && kdfProgress < 100}}" class="muted unlock-progress">正在端侧派生密钥：{{kdfProgress}}%</view>
       <view class="row">
-        <button class="btn" style="flex:1;" disabled="{{unlockBusy}}" bindtap="closeUnlock">取消</button>
-        <button class="btn btn-primary" style="flex:1;" loading="{{unlockBusy}}" disabled="{{unlockBusy}}" bindtap="submitUnlock">确认</button>
+        <button class="btn unlock-action" disabled="{{unlockBusy}}" bindtap="closeUnlock">取消</button>
+        <button class="btn btn-primary unlock-action" loading="{{unlockBusy}}" disabled="{{unlockBusy}}" bindtap="submitUnlock">确认解锁</button>
       </view>
     </view>
   </view>

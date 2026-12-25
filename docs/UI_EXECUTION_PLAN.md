@@ -277,7 +277,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　M · 六页静态检查，退出码为 0。
   - **人工验收标准**　① 锁定时仅见目录。② 复制测试内容后立即锁定，正文与复制入口消失。
 
-- [ ] Step 3.15: 秘密解锁面板（M19）
+- [x] Step 3.15: 秘密解锁面板（M19）
   - **HTML Demo 参考**　[report/miniprogram.html](../report/miniprogram.html)　`unlock() · #veil .pop / notesPage() 未初始化分支`
   - **目标文件**　`miniprogram/pages/note/index.wxml`、`miniprogram/pages/note/index.wxss`
   - **实现指南**　T1–T3、T5。已有密库显示密码验证底部面板，未初始化只提示前往桌面设置。保留验证进度与忙碌态，禁止重复提交。保留 onPassInput、submitUnlock、closeUnlock。 前置 C。
