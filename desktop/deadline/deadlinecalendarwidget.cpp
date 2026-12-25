@@ -19,10 +19,6 @@ int snap15(int minute) {
     return qBound(0, ((minute + 7) / 15) * 15, 1440);
 }
 
-int visibleCount(const QRect &rect, int total) {
-    return qMax(0, qMin(total, (rect.height() + 3) / 25));
-}
-
 QRect entryArea(QRect rect, bool month) {
     rect.adjust(8, 7, -8, -7);
     if (month)
@@ -30,20 +26,23 @@ QRect entryArea(QRect rect, bool month) {
     return rect;
 }
 
-int shownEntries(const QRect &rect, int total) {
-    int shown = visibleCount(rect, total);
-    if (shown < total)
-        shown = qMax(0, shown - 1);
-    return shown;
+int shownEntries(int total) {
+    return qMin(2, total);
 }
 
 QVector<QRect> chipRects(const QRect &cell, const QModelIndex &index) {
     const bool month = index.data(C::MonthRole).toBool();
     auto area = entryArea(cell, month);
     const auto entries = index.data(C::EntriesRole).toList();
-    const int shown = month ? shownEntries(area, entries.size()) : 0;
+    const int shown = month ? shownEntries(entries.size()) : 0;
     const int rightPad = month ? 0 : 18;
     QVector<QRect> result;
+    if (month && cell.height() < 63) {
+        const int slotWidth = qMax(1, area.width() / 3);
+        for (int i = 0; i < shown; ++i)
+            result.append(QRect(area.left() + i * slotWidth, area.bottom() - 18, slotWidth, 18));
+        return result;
+    }
     for (int i = 0; i < shown; ++i) {
         int top = area.top() + i * 25;
         const auto node = entries[i].toMap();
@@ -57,7 +56,10 @@ QVector<QRect> chipRects(const QRect &cell, const QModelIndex &index) {
 QRect overflowRect(const QRect &cell, const QModelIndex &index) {
     const auto area = entryArea(cell, index.data(C::MonthRole).toBool());
     const auto entries = index.data(C::EntriesRole).toList();
-    const int shown = shownEntries(area, entries.size());
+    const int shown = shownEntries(entries.size());
+    if (index.data(C::MonthRole).toBool() && cell.height() < 63)
+        return QRect(area.left() + 2 * qMax(1, area.width() / 3), area.bottom() - 18,
+                     qMax(1, area.width() - 2 * qMax(1, area.width() / 3)), 18);
     return QRect(area.left() + 4, area.top() + shown * 25, area.width() - 4, 22);
 }
 
@@ -225,10 +227,17 @@ class CalendarDelegate : public QStyledItemDelegate {
         const auto titles = index.data(C::DetailsRole).toStringList();
         const auto styles = index.data(C::ChipStylesRole).toList();
         const auto entries = index.data(C::EntriesRole).toList();
-        const int shown = month ? shownEntries(rect, titles.size()) : int(titles.size());
+        const int shown = month ? shownEntries(titles.size()) : int(titles.size());
         const auto chips = chipRects(option.rect, index);
+        const bool compactMonth = month && option.rect.height() < 63;
         for (int i = 0; i < chips.size(); ++i) {
             const auto chip = chips[i];
+            if (compactMonth) {
+                p->setPen(UiPalette::calendarEvent(styles.value(i).toInt()));
+                p->drawText(chip, Qt::AlignCenter,
+                            entries.value(i).toMap().value("isInterval").toBool() ? QStringLiteral("●") : QStringLiteral("□"));
+                continue;
+            }
             const int styleCode = styles.value(i).toInt(); // 0=ddl, 1=overdue, 2=interval, 3=done
             const QColor stripe = UiPalette::calendarEvent(styleCode);
             const QColor fill = UiPalette::tint(stripe);
@@ -242,7 +251,10 @@ class CalendarDelegate : public QStyledItemDelegate {
             p->drawText(chip.adjusted(7, 0, -5, 0), Qt::AlignVCenter,
                         fontMetrics(option).elidedText(titles[i], Qt::ElideRight, qMax(0, chip.width() - 12)));
         }
-        if (shown < titles.size()) {
+        if (compactMonth && shown < titles.size()) {
+            p->setPen(UiPalette::Calendar);
+            p->drawText(overflowRect(option.rect, index), Qt::AlignCenter, QString("+%1").arg(titles.size() - shown));
+        } else if (shown < titles.size()) {
             p->setPen(UiPalette::color("#a1a6af"));
             p->drawText(overflowRect(option.rect, index), Qt::AlignVCenter, QString("还有 %1 项 · 双击查看").arg(titles.size() - shown));
         }
@@ -1175,7 +1187,7 @@ void DeadlineCalendarWidget::refresh() {
     QDate first = monthView ? QDate(anchor.year(), anchor.month(), 1) : anchor;
     first = first.addDays(1 - first.dayOfWeek());
     const auto start = QDate(anchor.year(), anchor.month(), 1);
-    const int monthRows = qMax(5, (start.dayOfWeek() - 1 + start.daysInMonth() + 6) / 7);
+    const int monthRows = (start.dayOfWeek() - 1 + start.daysInMonth() + 6) / 7;
     const auto last = first.addDays(monthView ? monthRows * 7 - 1 : 6);
     const auto all = dept->occurrences(first, last);
     QByteArray signature;
@@ -1335,7 +1347,10 @@ void DeadlineCalendarWidget::refresh() {
                 cell->setData(NowLineRole, WeekLayout::insertionY(nodeMinutes, currentMinute, metrics));
 
             const bool outside = monthView && date.month() != anchor.month();
-            cell->setBackground(date == QDate::currentDate() ? UiPalette::tint(UiPalette::Calendar,.06) : outside ? UiPalette::Base : UiPalette::Surface);
+            const bool selectedMonthDate = monthView && date == selectedDate;
+            const auto background = selectedMonthDate ? UiPalette::tint(UiPalette::Calendar,.08)
+                                : outside ? UiPalette::Base : UiPalette::Surface;
+            cell->setBackground(background);
             cell->setForeground(UiPalette::color(outside ? "#666d78" : "#d0d0d0"));
             cell->setToolTip(date.toString("yyyy-MM-dd") + "\n" + labelTexts.join('\n') + "\n" + details.join('\n') +
                              "\n双击事务查看详情；双击空白查看" + (monthView ? "该周" : "当天日程"));

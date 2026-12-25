@@ -395,7 +395,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 三项重叠见主卡和 +2，全部可查。② 同小时勾第二条只完成目标实例，时间不被胶囊遮住。
 
-- [ ] Step 5.5: 月历格（Q18）
+- [x] Step 5.5: 月历格（Q18）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`month() · .month-cells / .month-cell.today / .m-overflow-badge`
   - **目标文件**　`desktop/deadline/deadlinecalendarwidget.cpp`
   - **实现指南**　T3–T5。按周一首列排满实际周数，今日用圆，选日另着底。按顺序显示前两项和余数，高度不足 63 时用符号。沿用 setDate 和 setMonthView，绘制层读取原排序。
