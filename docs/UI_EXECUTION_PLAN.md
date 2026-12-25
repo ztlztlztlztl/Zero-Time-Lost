@@ -632,7 +632,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 保存 08:00 后重读仍为该时间。② 联网开关与保存配置一致。
 
-- [ ] Step 7.17: 企微通知卡（Q44）
+- [x] Step 7.17: 企微通知卡（Q44）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`settingCards() · 企业微信通知 / #wxfields`
   - **目标文件**　`desktop/setting/cloudsettings.cpp`
   - **实现指南**　T1–T3、T5。主开关放卡头，关闭时弱化从属表单。凭据分行，保留测试与保存状态。沿用启用状态、回调配置、测试和保存动作。 前置 F。

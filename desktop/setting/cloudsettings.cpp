@@ -776,25 +776,44 @@ CloudSettings::CloudSettings(QWidget *parent) : QWidget(parent) {
                                 {"mpsNumber", siteMps->text().trimmed()}}; }));
 
     form = wecomForm;
-    auto wecomEnabled = new QCheckBox("启用企业微信推送与回调");
+    qobject_cast<QGroupBox *>(form->parentWidget())->setTitle(QString());
+    auto wecomHeader = new QHBoxLayout;
+    auto wecomTitle = new QLabel("企微通知（企业微信通知）");
+    auto wecomTitleFont = wecomTitle->font();
+    wecomTitleFont.setBold(true);
+    wecomTitle->setFont(wecomTitleFont);
+    auto wecomEnabled = new QCheckBox("启用推送与回调");
     wecomEnabled->setObjectName("cloudWecomEnabled");
-    form->addRow(wecomEnabled);
+    wecomHeader->addWidget(wecomTitle);
+    wecomHeader->addStretch();
+    wecomHeader->addWidget(wecomEnabled);
+    form->insertRow(0, wecomHeader);
+    auto wecomFields = new QWidget;
+    wecomFields->setObjectName("cloudWecomFields");
+    auto wecomFieldsForm = SettingControls::form(wecomFields);
+    wecomFieldsForm->setContentsMargins(0, 0, 0, 0);
+    form->addRow(wecomFields);
+    auto wecomOpacity = new QGraphicsOpacityEffect(wecomFields);
+    wecomFields->setGraphicsEffect(wecomOpacity);
+    auto updateWecomAppearance = [=](bool enabled) { wecomOpacity->setOpacity(enabled ? 1.0 : 0.8); };
+    connect(wecomEnabled, &QCheckBox::toggled, this, updateWecomAppearance);
+    updateWecomAppearance(wecomEnabled->isChecked());
 
     auto wecomCorpId = new QLineEdit;
     wecomCorpId->setObjectName("cloudWecomCorpId");
-    form->addRow(SettingControls::label("企微 CorpID"), wecomCorpId);
+    wecomFieldsForm->addRow(SettingControls::label("企微 CorpID"), wecomCorpId);
 
     auto wecomAgentId = new QLineEdit;
     wecomAgentId->setObjectName("cloudWecomAgentId");
-    form->addRow(SettingControls::label("企微 AgentId"), wecomAgentId);
+    wecomFieldsForm->addRow(SettingControls::label("企微 AgentId"), wecomAgentId);
 
     auto wecomToUser = new QLineEdit;
     wecomToUser->setObjectName("cloudWecomToUser");
-    form->addRow(SettingControls::label("企微 UserID"), wecomToUser);
+    wecomFieldsForm->addRow(SettingControls::label("企微 UserID"), wecomToUser);
 
-    const auto wecomSecret = credentialField(form, "secret", "企微 Secret", "cloudWecomSecret");
-    const auto wecomToken = credentialField(form, "callbackToken", "回调 Token", "cloudWecomToken");
-    const auto wecomAesKey = credentialField(form, "encodingAesKey", "回调 AESKey", "cloudWecomAesKey");
+    const auto wecomSecret = credentialField(wecomFieldsForm, "secret", "企微 Secret", "cloudWecomSecret");
+    const auto wecomToken = credentialField(wecomFieldsForm, "callbackToken", "回调 Token", "cloudWecomToken");
+    const auto wecomAesKey = credentialField(wecomFieldsForm, "encodingAesKey", "回调 AESKey", "cloudWecomAesKey");
 
     auto wecomBtns = new QHBoxLayout;
     auto loadWecom = new SettingButton("读取企微设置");
