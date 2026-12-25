@@ -106,7 +106,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 切换六模块核对强调色。② 同日三类事件均无蓝紫混色。
 
-- [ ] Step 1.2: 基础控件（Q02）
+- [x] Step 1.2: 基础控件（Q02）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`.b.hot / .b.flat / .segments / button:disabled`
   - **目标文件**　`desktop/help/uistyle.h`
   - **实现指南**　T3–T5。按钮分主、次、幽灵、危险四级，去字符装饰。输入框用凹底、6px 圆角，明确焦点与禁用边界。仅改 UiStyle::sheet 的角色规则，不覆盖 enabled 和 focusPolicy。

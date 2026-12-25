@@ -7,18 +7,26 @@ QLabel { background:transparent; }
 QDialog { background:#142936; border:1px solid #304B5B; border-radius:8px; }
 QLabel[role="title"] { font-size:28px; font-weight:600; color:#E5EEF2; padding:4px 0; }
 QLabel[role="muted"] { color:#9FB6C3; font-size:13px; }
-QPushButton { color:#E5EEF2; background:#142936; border:1px solid #304B5B; border-radius:7px; padding:7px 14px; min-height:20px; }
-QPushButton:hover { background:#1B3645; border-color:#80BECE; }
-QPushButton:pressed { background:#244858; }
-QPushButton:focus { border-color:#80BECE; }
-QPushButton[role="primary"] { background:#285366; color:#E5EEF2; border-color:#80BECE; }
-QPushButton[role="danger"],QPushButton[danger="true"] { color:#DC8E99; }
-QPushButton:disabled { color:#718C9D; border-color:#233E4D; background:#142936; }
+QPushButton,QPushButton[role="secondary"] { color:#edf0f5; background:#20252e; border:1px solid #343c4a; border-radius:6px; padding:7px 11px; min-height:20px; font-size:12px; font-weight:500; }
+QPushButton:enabled:hover,QPushButton[role="secondary"]:enabled:hover { background:#244858; color:#62ace6; border-color:#62ace6; }
+QPushButton:enabled:pressed,QPushButton[role="secondary"]:enabled:pressed { background:#285366; }
+QPushButton[role="primary"] { background:#62ace6; color:#10161c; border-color:transparent; font-weight:600; }
+QPushButton[role="primary"]:enabled:hover { background:#62ace6; color:#10161c; border-color:#edf0f5; }
+QPushButton[role="primary"]:enabled:pressed { background:#285366; color:#edf0f5; }
+QPushButton[role="ghost"],QPushButton[role="flat"] { background:transparent; border-color:transparent; color:#9ba3b0; }
+QPushButton[role="ghost"]:enabled:hover,QPushButton[role="ghost"]:enabled:pressed,QPushButton[role="flat"]:enabled:hover,QPushButton[role="flat"]:enabled:pressed { background:transparent; border-color:transparent; color:#62ace6; }
+QPushButton[role="danger"],QPushButton[danger="true"] { color:#e06c75; }
+QPushButton[role="danger"]:enabled:hover,QPushButton[danger="true"]:enabled:hover { background:rgba(224,108,117,36); color:#e06c75; border-color:#e06c75; }
+QPushButton[role="danger"]:enabled:pressed,QPushButton[danger="true"]:enabled:pressed { background:rgba(224,108,117,61); color:#e06c75; }
+QPushButton:enabled:focus,QPushButton[role="secondary"]:enabled:focus,QPushButton[role="ghost"]:enabled:focus,QPushButton[role="flat"]:enabled:focus,QPushButton[role="danger"]:enabled:focus,QPushButton[danger="true"]:enabled:focus { border-color:#62ace6; }
+QPushButton[role="primary"]:enabled:focus { border-color:#edf0f5; }
+QPushButton:disabled,QPushButton[role="primary"]:disabled,QPushButton[role="secondary"]:disabled,QPushButton[role="ghost"]:disabled,QPushButton[role="flat"]:disabled,QPushButton[role="danger"]:disabled,QPushButton[danger="true"]:disabled { color:#636c7a; border-color:#262c36; background:#1a1e25; }
 QLineEdit,QTextEdit,QPlainTextEdit,QDateTimeEdit,QSpinBox,QComboBox {
- background:#142936; border:1px solid #304B5B; border-radius:7px; padding:7px; selection-background-color:#285366; selection-color:#E5EEF2;
+ background:#13161b; color:#edf0f5; border:1px solid #343c4a; border-radius:6px; padding:7px 11px; selection-background-color:#285366; selection-color:#edf0f5;
 }
-QLineEdit:focus,QTextEdit:focus,QPlainTextEdit:focus,QDateTimeEdit:focus,QSpinBox:focus,QComboBox:focus { border-color:#80BECE; }
-QAbstractSpinBox QLineEdit { border:0; padding:0; background:transparent; }
+QLineEdit:enabled:focus,QTextEdit:enabled:focus,QPlainTextEdit:enabled:focus,QDateTimeEdit:enabled:focus,QSpinBox:enabled:focus,QComboBox:enabled:focus { border-color:#62ace6; }
+QLineEdit:disabled,QTextEdit:disabled,QPlainTextEdit:disabled,QDateTimeEdit:disabled,QSpinBox:disabled,QComboBox:disabled { color:#636c7a; border-color:#262c36; background:#13161b; }
+QAbstractSpinBox QLineEdit,QAbstractSpinBox QLineEdit:focus,QAbstractSpinBox QLineEdit:disabled { border:0; padding:0; background:transparent; }
 QComboBox QAbstractItemView { color:#E5EEF2; background:#1B3645; border:1px solid #80BECE; selection-background-color:#285366; }
 QTreeWidget,QListWidget,QTableWidget { background:#0D1C27; border:0; outline:0; alternate-background-color:#142936; }
 QTreeWidget::item { padding:5px 8px; border-bottom:1px solid #233E4D; }
