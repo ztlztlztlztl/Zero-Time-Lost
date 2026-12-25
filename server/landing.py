@@ -38,17 +38,18 @@ def render_landing_html(cfg: dict) -> str:
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>{title}</title>
 <style>
+  :root {{ --page: #f4f6fa; --card: #fff; --line: #e4e8f0; --ink: #181d26; --sub: #5b6473; }}
   * {{ box-sizing: border-box; }}
   html, body {{
     margin: 0; padding: 0;
-    background: #f7f8fa; color: #1f2329;
+    background: var(--page); color: var(--ink);
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
     line-height: 1.75;
   }}
   .wrap {{ max-width: 760px; margin: 0 auto; padding: 56px 24px 40px; }}
-  header {{ border-bottom: 1px solid #e5e7eb; padding-bottom: 20px; margin-bottom: 32px; }}
-  h1 {{ margin: 0 0 8px; font-size: 28px; font-weight: 600; color: #111827; }}
-  .sub {{ margin: 0; color: #6b7280; font-size: 15px; }}
+  header {{ border-bottom: 1px solid var(--line); padding-bottom: 20px; margin-bottom: 32px; overflow-wrap: anywhere; }}
+  h1 {{ margin: 0 0 8px; font-size: 28px; font-weight: 600; color: var(--ink); }}
+  .sub {{ margin: 0; color: var(--sub); font-size: 15px; }}
   article {{
     background: #ffffff; border: 1px solid #e5e7eb; border-radius: 10px;
     padding: 20px 24px; margin-bottom: 18px;

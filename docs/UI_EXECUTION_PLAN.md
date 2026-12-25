@@ -152,7 +152,9 @@ if ($LASTEXITCODE) { throw 'Q failed' }
 
 ## Phase 2　Web 公开备案页（3 项）
 
-- [ ] Step 2.1: 备案页基础色与版心（WEB）
+本阶段勾选表示实现与自动化检查完成；按本轮执行要求，人工视觉验收在阶段结束后统一进行，以下人工标准仍待确认。
+
+- [x] Step 2.1: 备案页基础色与版心（WEB）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`landing() · .paper.reader / h2`
   - **目标文件**　`server/landing.py`
   - **实现指南**　T1、T6。在现有样式块定义 T6 浅色变量，保留 760 居中栏、原有标题副题层级和窄屏留白。保持 render_landing_html(cfg) 及 GET / 调用链，CSS 变量只在现有 style 内声明。
