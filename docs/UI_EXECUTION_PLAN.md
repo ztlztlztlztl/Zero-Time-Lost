@@ -328,7 +328,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 今日含一项已过时且未完成的 DDL 时不重复计入往日。② 点击两颗胶囊分别进入正确模块。
 
-- [ ] Step 4.5: 邮件列表工具栏（Q09）
+- [x] Step 4.5: 邮件列表工具栏（Q09）
   - **HTML Demo 参考**　[report/desktop.html](../report/desktop.html)　`mailPage() · .tools / .mail-list + .bar`
   - **目标文件**　`desktop/mail/mailsimpledisplaywidget.cpp`、`desktop/mail/mailstyle.h`
   - **实现指南**　T1–T3、T5。标题及上次成功时间贴左，筛选和收取贴右。第二行放四分类与未读数。列表底部固定数量和加载入口，保留收取更早邮件。固定头尾，仅列表滚动，保留 reload 和收取按钮的忙碌状态。 前置 B。
@@ -634,6 +634,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **实现指南**　T1–T3、T5。托盘和自启动用灰蓝开关行。目录、完整备份、恢复和统计独立成组。保留托盘、自启、目录、备份及恢复槽。
   - **自动化检查**　Q · Desktop 增量编译，退出码为 0。
   - **人工验收标准**　① 打开目录仍定位原位置。② 取消恢复不更改文件。
+
 
 
 

@@ -17,7 +17,9 @@ QPushButton[mailAction="true"][danger="true"] { color:#cfa895; }
 QPushButton#mailCheck { min-width:56px; }
 QLineEdit:focus,QComboBox:focus,QComboBox:on { border:1px solid #754218; }
 QComboBox QAbstractItemView { background:#14171d; border:1px solid #754218; selection-background-color:#36271c; selection-color:#eeeeee; }
-QTabBar::tab { padding:10px 22px; }
+QLabel#mailListTitle { font-size:18px; font-weight:600; color:#eeeeee; }
+QLabel#mailLastSync { color:#9298a2; font-size:12px; }
+QTabBar::tab { padding:8px 22px; }
 QTabBar::tab:selected { color:#eeeeee; border-bottom:2px solid #754218; }
 QTreeWidget#mailRows { alternate-background-color:#14171b; }
 QWidget#mailRowActions { background:transparent; }

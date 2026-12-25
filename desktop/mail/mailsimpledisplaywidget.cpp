@@ -49,9 +49,16 @@ public:
 MailSimpleDisplayWidget::MailSimpleDisplayWidget(QWidget *parent):QWidget(parent){
     setObjectName("mailListPage");
     auto layout=new QVBoxLayout(this);layout->setContentsMargins(0,0,0,0);layout->setSpacing(14);
-    auto top=new QHBoxLayout;tabs=new QTabBar;tabs->setObjectName("mailTabs");for(const auto &label:{"全部","未读","收藏","已删除"})tabs->addTab(label);
-    top->setSpacing(10);top->addWidget(tabs);
-    filterButton=new MailStyle::Button("启用筛选");filterButton->setObjectName("mailFilter");top->addWidget(filterButton);addPageHeader(layout,"Mail",top);
+    auto top=new QVBoxLayout;top->setSpacing(8);
+    auto heading=new QHBoxLayout;heading->setSpacing(10);
+    auto title=new QLabel("Mail");title->setObjectName("mailListTitle");heading->addWidget(title);
+    auto lastSync=new QLabel("上次成功时间由收取服务提供");lastSync->setObjectName("mailLastSync");heading->addWidget(lastSync);
+    heading->addStretch();
+    filterButton=new MailStyle::Button("启用筛选",true);filterButton->setObjectName("mailFilter");heading->addWidget(filterButton);
+    refresh=new MailStyle::Button("收取新邮件",true);refresh->setObjectName("mailRefresh");heading->addWidget(refresh);
+    top->addLayout(heading);
+    tabs=new QTabBar;tabs->setObjectName("mailTabs");for(const auto &label:{"全部","未读","收藏","已删除"})tabs->addTab(label);
+    top->addWidget(tabs);addPageHeader(layout,"Mail",top);
     rows=new QTreeWidget;rows->setObjectName("mailRows");rows->setRootIsDecorated(false);rows->setAlternatingRowColors(true);rows->setMouseTracking(true);
     rows->setItemDelegate(new MailDelegate(rows));rows->setHeaderLabels({"邮件","时间","操作"});rows->setSelectionMode(QAbstractItemView::SingleSelection);
     rows->setSelectionBehavior(QAbstractItemView::SelectRows);rows->setEditTriggers(QAbstractItemView::NoEditTriggers);rows->setUniformRowHeights(true);
@@ -59,7 +66,7 @@ MailSimpleDisplayWidget::MailSimpleDisplayWidget(QWidget *parent):QWidget(parent
     rows->header()->setSectionResizeMode(0,QHeaderView::Stretch);rows->header()->setSectionResizeMode(1,QHeaderView::Fixed);rows->header()->setSectionResizeMode(2,QHeaderView::Fixed);
     rows->setColumnWidth(1,118);rows->setColumnWidth(2,232);layout->addWidget(rows,1);
     empty=new QLabel;empty->setObjectName("mailEmpty");empty->setAlignment(Qt::AlignCenter);empty->setWordWrap(true);layout->addWidget(empty,1);empty->hide();
-    auto actions=new QHBoxLayout;refresh=new MailStyle::Button("收取新邮件");refresh->setObjectName("mailRefresh");
+    auto actions=new QHBoxLayout;
     more=new MailStyle::Button("显示更多");auto history=new MailStyle::Button("收取更早邮件");history->setObjectName("mailHistory");more->setObjectName("mailMore");
     actions->addWidget(refresh);actions->addWidget(history);actions->addStretch();actions->addWidget(more);layout->addLayout(actions);
     loaded=qBound(1,ConfigManager::getInstance()->getMailBasical().initialNumber,1000);
