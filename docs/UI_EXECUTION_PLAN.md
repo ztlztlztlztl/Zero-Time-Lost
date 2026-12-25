@@ -263,9 +263,9 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　M · 六页静态检查，退出码为 0。
   - **人工验收标准**　① 长文列表不撑高，详情可读末行。② 无标签无空条，返回仍在纸条分类。
 
-- [ ] Step 3.13: 书签行（M17）
+- [x] Step 3.13: 书签行（M17）
   - **HTML Demo 参考**　[report/miniprogram.html](../report/miniprogram.html)　`notesPage() · nt===1 / 复制`
-  - **目标文件**　`miniprogram/pages/note/index.wxml`、`miniprogram/pages/note/index.wxss`
+  - **目标文件**　`miniprogram/pages/note/index.wxml`、`miniprogram/pages/note/index.wxss`、`miniprogram/utils/api.js`（只读请求包含桌面书签）
   - **实现指南**　T1–T3、T5。所有书签均为单行目标配“复制”，包括网址、文件与文件夹路径。点击复制完整原值，不打开链接或本地文件，不提供新增与删除。沿用 copyUrl 及原始目标值。 前置 C。
   - **自动化检查**　M · 六页静态检查，退出码为 0。
   - **人工验收标准**　① 长路径显示省略但复制值完整。② 网址与目录均只触发复制。

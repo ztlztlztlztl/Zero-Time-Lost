@@ -91,6 +91,31 @@
   color: var(--text-muted, #939ca9);
   font-size: 22rpx;
 }
+.bookmark-card {
+  min-height: 144rpx;
+  margin-bottom: 12rpx;
+  padding: 24rpx;
+  border-radius: 26rpx;
+}
+.bookmark-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  min-width: 0;
+}
+.bookmark-target {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-sub, #5b6473);
+  font-family: var(--mono, monospace);
+  font-size: 24rpx;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.bookmark-copy {
+  flex: none;
+}
 .vault-banner {
   background: var(--accent-bg);
   border: 1px solid var(--border);

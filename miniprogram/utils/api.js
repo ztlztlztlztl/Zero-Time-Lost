@@ -147,7 +147,7 @@ module.exports = {
   fetchMailBody: (address, uid) => request('POST', '/v1/mail', { command: 'body', address, id: uid }),
   updateMailFlags: (address, uid, flags) => request('POST', '/v1/mail/flags', Object.assign({ address, uid }, flags)),
   addMute: (pattern, reason = '') => request('POST', '/v1/mail/mutes', { pattern, reason }),
-  getNotes: () => request('GET', '/v1/notes'),
+  getNotes: () => request('GET', '/v1/notes?includeDesktopOnly=true'),
   createNote: (payload) => request('POST', '/v1/notes', payload),
   updateNote: (id, payload) => request('PUT', `/v1/notes/${id}`, payload),
   deleteNote: (id) => request('DELETE', `/v1/notes/${encodeURIComponent(id)}`),

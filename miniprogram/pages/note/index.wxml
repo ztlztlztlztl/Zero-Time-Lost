@@ -22,15 +22,13 @@
   </view>
 
   <view wx:if="{{tab === 'bookmark'}}">
-    <view class="card" wx:for="{{bookmarks}}" wx:key="id" data-url="{{item.target}}" bindtap="copyUrl">
-      <view class="row">
-        <view style="flex:1;overflow:hidden;">
-          <view style="font-weight:600;">{{item.title}}</view>
-          <view class="faint" style="margin-top:4rpx;">{{item.target}}（点击复制）</view>
-        </view>
+    <view class="card bookmark-card" wx:for="{{bookmarks}}" wx:key="id">
+      <view class="bookmark-row">
+        <view class="bookmark-target" aria-label="{{item.title}}：{{item.target}}">{{item.target}}</view>
+        <button class="btn btn-sm bookmark-copy" data-url="{{item.target}}" bindtap="copyUrl">复制</button>
       </view>
     </view>
-    <view wx:if="{{bookmarks.length === 0}}" class="empty">暂无网站书签</view>
+    <view wx:if="{{bookmarks.length === 0}}" class="empty">暂无书签</view>
   </view>
 
   <view wx:if="{{tab === 'secret'}}">
