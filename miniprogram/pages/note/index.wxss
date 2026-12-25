@@ -116,10 +116,43 @@
 .bookmark-copy {
   flex: none;
 }
-.vault-banner {
-  background: var(--accent-bg);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 14px;
-  margin-bottom: 12px;
+.vault-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 12rpx;
+}
+.vault-status {
+  color: var(--c-note, #6da353);
+  font-weight: 600;
+}
+.vault-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+.vault-title {
+  box-sizing: border-box;
+  min-height: 184rpx;
+  margin: 0;
+  padding: 24rpx;
+  border: 1px solid var(--border, #e4e8f0);
+  border-radius: 26rpx;
+}
+.vault-title-text {
+  min-width: 0;
+  color: var(--text-main, #181d26);
+  font-size: 28rpx;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.vault-badge {
+  flex: none;
+  color: var(--text-muted, #939ca9);
+  font-size: 22rpx;
+}
+.vault-item {
+  margin: 10rpx 0 0;
+  padding: 24rpx;
+  border-radius: 26rpx;
+  overflow-wrap: anywhere;
 }

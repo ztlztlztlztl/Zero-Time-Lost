@@ -32,35 +32,29 @@
   </view>
 
   <view wx:if="{{tab === 'secret'}}">
-    <view class="vault-banner" wx:if="{{!vaultUnlocked}}">
-      <view class="row">
-        <view>
-          <view style="font-weight:600;color:var(--accent);">🔒 端侧加密密库已锁定</view>
-          <view class="faint" style="margin-top:4rpx;">正文在本机按条解密，标题在锁定时可见</view>
-        </view>
-        <button class="btn btn-sm" style="border-color:var(--accent);color:var(--accent);" bindtap="openUnlock">{{vaultMeta ? '解锁' : '初始化'}}</button>
-      </view>
+    <view class="vault-actions" wx:if="{{!vaultUnlocked}}">
+      <button class="btn btn-sm" bindtap="openUnlock">{{vaultMeta ? '解锁' : '初始化密库'}}</button>
     </view>
-
-    <view class="vault-banner" wx:else>
+    <view class="vault-actions" wx:else>
       <view class="row">
-        <text style="color:var(--accent);font-weight:600;">🔓 密库已解锁（切后台自动销毁明文）</text>
+        <text class="vault-status">🔓 密库已解锁</text>
         <button class="btn btn-sm" bindtap="lockNow">立即锁定</button>
       </view>
     </view>
 
-    <view>
-      <view class="card" wx:for="{{vaultTitles}}" wx:key="id" data-id="{{item.id}}" bindtap="onVaultTitleTap">
-        <view class="row"><text>{{vaultUnlocked && selectedVaultId === item.id ? '🔓' : '🔒'}} {{item.title}}</text><text class="faint">{{vaultUnlocked ? '查看' : '解锁并查看'}}</text></view>
+    <view class="vault-list">
+      <view class="card vault-title" wx:for="{{vaultTitles}}" wx:key="id" data-id="{{item.id}}" bindtap="onVaultTitleTap">
+        <view class="row">
+          <text class="vault-title-text">{{item.title}}</text>
+          <text class="vault-badge">{{vaultUnlocked ? '查看' : '🔒'}}</text>
+        </view>
       </view>
     </view>
     <view wx:if="{{vaultUnlocked}}">
-      <view class="card" wx:for="{{vaultItems}}" wx:key="id">
+      <view class="card vault-item" wx:for="{{vaultItems}}" wx:key="id">
         <view class="row" style="margin-bottom:8rpx;">
           <text style="font-weight:600;">{{item.title}}</text>
-          <view class="row">
-            <button class="btn btn-sm" data-text="{{item.body}}" bindtap="copySecret">复制</button>
-          </view>
+          <button class="btn btn-sm" data-text="{{item.body}}" bindtap="copySecret">复制</button>
         </view>
         <view class="muted" style="white-space:pre-wrap;">{{item.body}}</view>
       </view>
@@ -81,7 +75,7 @@
     </view>
   </view>
 
-  <view class="modal-mask" wx:if="{{showCreate}}">
+  <view class="modal-mask" wx:if="{{showCreate && tab !== 'secret'}}">
     <view class="modal-box">
       <view class="title-lg" style="font-size:18px;margin-bottom:16rpx;">新增{{tab === 'paper' ? '纸条' : tab === 'bookmark' ? '书签' : '秘密'}}</view>
       <input class="input" placeholder="标题" value="{{formTitle}}" bindinput="onFormTitle" style="margin-bottom:16rpx;" />

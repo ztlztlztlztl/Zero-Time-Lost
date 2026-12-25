@@ -270,7 +270,7 @@ if ($LASTEXITCODE) { throw 'Q failed' }
   - **自动化检查**　M · 六页静态检查，退出码为 0。
   - **人工验收标准**　① 长路径显示省略但复制值完整。② 网址与目录均只触发复制。
 
-- [ ] Step 3.14: 秘密目录（M18）
+- [x] Step 3.14: 秘密目录（M18）
   - **HTML Demo 参考**　[report/miniprogram.html](../report/miniprogram.html)　`notesPage() · nt===2 / locked`
   - **目标文件**　`miniprogram/pages/note/index.wxml`、`miniprogram/pages/note/index.wxss`
   - **实现指南**　T1–T3、T5。锁定只展示标题和锁徽，移除新增、编辑、删除。解锁后只可查看、复制和立即上锁，保留切后台自动锁定。保留 onVaultTitleTap、copySecret、lockNow 和后台清理。 前置 C。
