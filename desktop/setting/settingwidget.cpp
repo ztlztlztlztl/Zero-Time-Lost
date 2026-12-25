@@ -90,6 +90,7 @@ void SettingWidget::setSecretInitialized(bool initialized){
 }
 void SettingWidget::showEvent(QShowEvent *event){
     QWidget::showEvent(event);
+    if (auto cloud = findChild<CloudSettings *>()) cloud->refreshConfig();
     for(auto list:findChildren<QListWidget*>()){list->setCurrentRow(-1);list->clearSelection();}
     setFocus(Qt::OtherFocusReason);
 }

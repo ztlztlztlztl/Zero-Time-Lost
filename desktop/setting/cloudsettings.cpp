@@ -15,8 +15,6 @@ struct CredentialField {
     QCheckBox *clear;
 
     void apply(const QJsonObject &config) const {
-        input->clear();
-        clear->setChecked(false);
         const auto metadata = config["credentialStatus"].toObject()[key].toObject();
         const auto source = metadata["source"].toString();
         const auto masked = config[key].toString();
@@ -61,22 +59,42 @@ CredentialField credentialField(QFormLayout *form, const QString &key, const QSt
     return {key, caption, input, status, clear};
 }
 
-void bindConfig(CloudSettings *owner, QFormLayout *form, QPushButton *load, QPushButton *save,
-                const QString &path, const QList<CredentialField> &credentials,
-                std::function<void(const QJsonObject &)> apply, std::function<QJsonObject()> draft) {
-    struct State { bool loaded = false; quint64 operation = 0; };
+std::function<void()> bindConfig(CloudSettings *owner, QFormLayout *form, QPushButton *load, QPushButton *save,
+                const QString &path, const QList<CredentialField> &credentials, const QList<QWidget *> &fields,
+                std::function<void(const QJsonObject &, const std::function<bool(QWidget *)> &)> apply, std::function<QJsonObject()> draft) {
+    struct State {
+        bool loaded = false;
+        bool busy = false;
+        quint64 operation = 0;
+        QHash<QWidget *, quint64> edits;
+        QString server;
+    };
+    auto serverIdentity = [] {
+        QSettings settings;
+        return settings.value("cloud/host").toString().trimmed().toLower() + ":" + settings.value("cloud/port", 443).toString();
+    };
     auto state = QSharedPointer<State>::create();
-    auto feedback = new QLabel("先读取云端配置，再编辑并保存");
+    state->server = serverIdentity();
+    for (auto field : fields) {
+        if (auto input = qobject_cast<QLineEdit *>(field))
+            QObject::connect(input, &QLineEdit::textEdited, owner, [=] { ++state->edits[field]; });
+        else if (auto check = qobject_cast<QCheckBox *>(field))
+            QObject::connect(check, &QCheckBox::clicked, owner, [=] { ++state->edits[field]; });
+    }
+    for (const auto &field : credentials) {
+        QObject::connect(field.input, &QLineEdit::textEdited, owner, [=] { ++state->edits[field.input]; });
+        QObject::connect(field.clear, &QCheckBox::clicked, owner, [=] { ++state->edits[field.clear]; });
+    }
+    auto feedback = new QLabel("尚未读取云端配置");
     feedback->setObjectName(save->objectName() + "Status");
     feedback->setTextFormat(Qt::PlainText);
     feedback->setWordWrap(true);
     form->addRow(feedback);
     save->setEnabled(false);
     QPointer<CloudSettings> guard(owner);
-    auto section = form->parentWidget();
     auto request = [=](bool saving) {
         if (!CloudConnection::enabled()) { feedback->setText("请先启用个人云端"); return; }
-        if (saving && !state->loaded) return;
+        if (state->busy || (saving && !state->loaded)) return;
         auto body = saving ? draft() : QJsonObject();
         QStringList clearing;
         if (saving) {
@@ -87,37 +105,71 @@ void bindConfig(CloudSettings *owner, QFormLayout *form, QPushButton *load, QPus
             if (!clearing.isEmpty() && QMessageBox::question(owner, "确认清除凭据",
                     "将清除 " + clearing.join("、") + "。部署环境中的对应值也将停止回填。继续？",
                     QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
-        } else state->loaded = false;
+        }
+        const auto submittedEdits = state->edits;
         const auto operation = ++state->operation;
-        section->setEnabled(false);
+        state->busy = true;
+        load->setEnabled(false);
+        save->setEnabled(false);
         feedback->setText(saving ? "正在保存…" : "正在读取…");
         CloudConnection::instance()->requestMethod(saving ? "PUT" : "GET", path, body,
             [=](const QJsonObject &result, const QString &error) {
                 if (!guard || operation != state->operation) return;
-                section->setEnabled(true);
+                state->busy = false;
+                load->setEnabled(true);
                 if (error.isEmpty()) {
-                    apply(result);
-                    for (const auto &field : credentials) field.apply(result);
+                    const auto writable = [=](QWidget *field) {
+                        return saving ? state->edits.value(field) == submittedEdits.value(field)
+                                      : state->edits.value(field) == 0;
+                    };
+                    apply(result, writable);
+                    if (saving) {
+                        for (auto field : fields)
+                            if (state->edits.value(field) == submittedEdits.value(field)) state->edits.remove(field);
+                    }
+                    for (qsizetype i = 0; i < credentials.size(); ++i) {
+                        const auto &field = credentials[i];
+                        field.apply(result);
+                        if (saving && state->edits.value(field.input) == submittedEdits.value(field.input) &&
+                            state->edits.value(field.clear) == submittedEdits.value(field.clear)) {
+                            field.input->clear();
+                            field.clear->setChecked(false);
+                            state->edits.remove(field.input);
+                            state->edits.remove(field.clear);
+                        }
+                    }
                     state->loaded = true;
                 }
                 save->setEnabled(state->loaded);
-                feedback->setText(error.isEmpty() ? (saving ? "已保存到云端" : "已读取云端配置") : error);
+                feedback->setText(error.isEmpty() ? (saving ? "已保存到云端" : "已读取云端配置") : "读取或保存失败，可重试：" + error);
             });
     };
     QObject::connect(load, &QPushButton::clicked, owner, [=] { request(false); });
     QObject::connect(save, &QPushButton::clicked, owner, [=] { request(true); });
     QObject::connect(CloudConnection::instance(), &CloudConnection::settingsChanged, owner, [=] {
         ++state->operation;
-        state->loaded = false;
-        section->setEnabled(true);
-        save->setEnabled(false);
-        for (const auto &field : credentials) {
-            field.input->clear();
-            field.clear->setChecked(false);
-            field.status->setText("尚未读取当前服务器状态");
+        state->busy = false;
+        load->setEnabled(true);
+        const auto server = serverIdentity();
+        if (server != state->server) {
+            state->server = server;
+            state->loaded = false;
+            state->edits.clear();
+            for (auto field : fields) {
+                if (auto input = qobject_cast<QLineEdit *>(field)) input->clear();
+                else if (auto check = qobject_cast<QCheckBox *>(field)) check->setChecked(false);
+            }
+            for (const auto &field : credentials) {
+                field.input->clear();
+                field.clear->setChecked(false);
+                field.status->setText("尚未读取当前服务器状态");
+                field.input->setPlaceholderText("读取云端配置后可编辑，留空保留");
+            }
         }
-        feedback->setText("连接配置已改变，请重新读取云端配置");
+        save->setEnabled(state->loaded);
+        feedback->setText("连接配置已改变，等待读取云端配置");
     });
+    return [=] { request(false); };
 }
 }
 
@@ -402,9 +454,9 @@ CloudSettings::CloudSettings(QWidget *parent) : QWidget(parent) {
     mpBtns->addStretch();
     form->addRow(QString(), mpBtns);
 
-    bindConfig(this, form, loadMp, saveMp, "/v1/miniprogram/config", {wxAppSecret},
-        [=](const QJsonObject &r) { wxAppId->setText(r["appId"].toString()); },
-        [=] { return QJsonObject{{"appId", wxAppId->text().trimmed()}}; });
+    m_refreshers.append(bindConfig(this, form, loadMp, saveMp, "/v1/miniprogram/config", {wxAppSecret}, {wxAppId},
+        [=](const QJsonObject &r, const std::function<bool(QWidget *)> &writable) { if (writable(wxAppId)) wxAppId->setText(r["appId"].toString()); },
+        [=] { return QJsonObject{{"appId", wxAppId->text().trimmed()}}; }));
 
     form = connectionForm;
     auto pairRow = new QHBoxLayout;
@@ -577,15 +629,15 @@ CloudSettings::CloudSettings(QWidget *parent) : QWidget(parent) {
     aiBtns->addStretch();
     form->addRow(QString(), aiBtns);
 
-    bindConfig(this, form, loadAi, saveAi, "/v1/agent/config", {aiKey},
-        [=](const QJsonObject &r) {
-            briefEnabled->setChecked(r["dailyBriefEnabled"].toBool(true));
-            briefTime->setText(r["dailyBriefTime"].toString("08:30"));
-            webSearch->setChecked(r["webSearchEnabled"].toBool(true));
+    m_refreshers.append(bindConfig(this, form, loadAi, saveAi, "/v1/agent/config", {aiKey}, {briefEnabled, briefTime, webSearch},
+        [=](const QJsonObject &r, const std::function<bool(QWidget *)> &writable) {
+            if (writable(briefEnabled)) briefEnabled->setChecked(r["dailyBriefEnabled"].toBool(true));
+            if (writable(briefTime)) briefTime->setText(r["dailyBriefTime"].toString("08:30"));
+            if (writable(webSearch)) webSearch->setChecked(r["webSearchEnabled"].toBool(true));
         },
         [=] { return QJsonObject{{"dailyBriefEnabled", briefEnabled->isChecked()},
                                 {"dailyBriefTime", briefTime->text().trimmed()},
-                                {"webSearchEnabled", webSearch->isChecked()}}; });
+                                {"webSearchEnabled", webSearch->isChecked()}}; }));
 
     auto aiTestStatus = new QLabel;
     aiTestStatus->setObjectName("cloudTestAiStatus");
@@ -635,15 +687,15 @@ CloudSettings::CloudSettings(QWidget *parent) : QWidget(parent) {
     siteBtns->addStretch();
     form->addRow(QString(), siteBtns);
 
-    bindConfig(this, form, loadSite, saveSite, "/v1/site/config", {},
-        [=](const QJsonObject &r) {
-            siteTitle->setText(r["siteTitle"].toString());
-            siteIcp->setText(r["icpNumber"].toString());
-            siteMps->setText(r["mpsNumber"].toString());
+    m_refreshers.append(bindConfig(this, form, loadSite, saveSite, "/v1/site/config", {}, {siteTitle, siteIcp, siteMps},
+        [=](const QJsonObject &r, const std::function<bool(QWidget *)> &writable) {
+            if (writable(siteTitle)) siteTitle->setText(r["siteTitle"].toString());
+            if (writable(siteIcp)) siteIcp->setText(r["icpNumber"].toString());
+            if (writable(siteMps)) siteMps->setText(r["mpsNumber"].toString());
         },
         [=] { return QJsonObject{{"siteTitle", siteTitle->text().trimmed()},
                                 {"icpNumber", siteIcp->text().trimmed()},
-                                {"mpsNumber", siteMps->text().trimmed()}}; });
+                                {"mpsNumber", siteMps->text().trimmed()}}; }));
 
     form = wecomForm;
     auto wecomEnabled = new QCheckBox("启用企业微信推送与回调");
@@ -679,17 +731,17 @@ CloudSettings::CloudSettings(QWidget *parent) : QWidget(parent) {
     wecomBtns->addStretch();
     form->addRow(QString(), wecomBtns);
 
-    bindConfig(this, form, loadWecom, saveWecom, "/v1/wecom/config", {wecomSecret, wecomToken, wecomAesKey},
-        [=](const QJsonObject &r) {
-            wecomEnabled->setChecked(r["enabled"].toBool(false));
-            wecomCorpId->setText(r["corpId"].toString());
-            wecomAgentId->setText(QString::number(r["agentId"].toInt()));
-            wecomToUser->setText(r["toUser"].toString());
+    m_refreshers.append(bindConfig(this, form, loadWecom, saveWecom, "/v1/wecom/config", {wecomSecret, wecomToken, wecomAesKey}, {wecomEnabled, wecomCorpId, wecomAgentId, wecomToUser},
+        [=](const QJsonObject &r, const std::function<bool(QWidget *)> &writable) {
+            if (writable(wecomEnabled)) wecomEnabled->setChecked(r["enabled"].toBool(false));
+            if (writable(wecomCorpId)) wecomCorpId->setText(r["corpId"].toString());
+            if (writable(wecomAgentId)) wecomAgentId->setText(QString::number(r["agentId"].toInt()));
+            if (writable(wecomToUser)) wecomToUser->setText(r["toUser"].toString());
         },
         [=] { return QJsonObject{{"enabled", wecomEnabled->isChecked()},
                                 {"corpId", wecomCorpId->text().trimmed()},
                                 {"agentId", wecomAgentId->text().trimmed().toInt()},
-                                {"toUser", wecomToUser->text().trimmed()}}; });
+                                {"toUser", wecomToUser->text().trimmed()}}; }));
     connect(testWecom, &QPushButton::clicked, this, [status] {
         if (!CloudConnection::enabled()) { status->setText("请先启用个人云端"); return; }
         CloudConnection::instance()->requestMethod("POST", "/v1/wecom/test", QJsonObject{}, [status](const QJsonObject &, const QString &err) {
@@ -705,4 +757,14 @@ CloudSettings::CloudSettings(QWidget *parent) : QWidget(parent) {
         ca->setText(s.value("cloud/ca").toString());
         refreshTokenState();
     });
+    connect(CloudConnection::instance(), &CloudConnection::settingsChanged, this, [this] {
+        QTimer::singleShot(0, this, &CloudSettings::refreshConfig);
+    });
+    QTimer::singleShot(0, this, &CloudSettings::refreshConfig);
+}
+
+
+void CloudSettings::refreshConfig() {
+    if (!CloudConnection::enabled()) return;
+    for (const auto &refresh : m_refreshers) refresh();
 }
