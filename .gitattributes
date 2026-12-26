@@ -1,0 +1,2 @@
+# Preserve frozen HTML bytes on checkout, including on Windows.
+/reference/** -text
