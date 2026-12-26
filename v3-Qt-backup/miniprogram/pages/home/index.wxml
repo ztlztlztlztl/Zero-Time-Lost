@@ -1,0 +1,60 @@
+<view class="page">
+  <view class="card hero-card">
+    <view class="hero-top">
+      <view class="hero-main">
+        <view class="hero-date">{{dateText}}</view>
+        <view class="hero-time">{{timeText}}</view>
+      </view>
+      <view class="hero-weather" wx:if="{{weather.text || weather.city || weather.hasTemp}}">
+        <view class="hero-city">{{weather.city}}</view>
+        <view class="hero-weather-value">{{weather.text}}<text wx:if="{{weather.hasTemp}}"> {{weather.temp}}°C</text></view>
+        <view class="hero-wind" wx:if="{{weather.wind}}">{{weather.wind}}</view>
+        <view class="hero-cache" wx:if="{{weather.cached}}">（缓存）</view>
+      </view>
+    </view>
+    <view class="hero-scenery" aria-hidden="true">
+      <view class="hero-sun"><view class="hero-sun-core"></view></view>
+      <view class="hero-wave hero-wave-back"></view>
+      <view class="hero-wave hero-wave-front"></view>
+    </view>
+  </view>
+
+  <view class="todo-overdue" wx:if="{{overdueCount > 0}}" bindtap="goCalendar" hover-class="todo-overdue-pressed">
+    <text class="todo-overdue-title">往日逾期 {{overdueCount}} 项 DDL</text>
+    <text class="todo-overdue-action">前往处理 ›</text>
+  </view>
+
+  <view class="todo-error" wx:if="{{agendaError}}">
+    <view class="todo-error-message">{{agendaError}}</view>
+    <button class="btn btn-sm todo-retry" bindtap="loadData">重试</button>
+  </view>
+
+  <view class="card todo-card">
+    <view class="todo-header">
+      <text class="todo-title">今日待办 ({{todayItems.length}})</text>
+      <text class="todo-all" bindtap="goCalendar" hover-class="todo-all-pressed">全部日程 ›</text>
+    </view>
+    <view wx:if="{{todayItems.length === 0 && !agendaError}}" class="todo-empty">今日暂无待办</view>
+    <view class="todo-entry" wx:for="{{todayItems}}" wx:key="identity">
+      <view wx:if="{{item.canComplete}}" class="todo-check" data-id="{{item.taskId}}" data-key="{{item.key}}" bindtap="completeDdl" hover-class="todo-check-pressed"></view>
+      <text wx:else class="todo-kind">{{item.kindText}}</text>
+      <view class="todo-entry-title">{{item.title}}</view>
+      <text class="todo-time" wx:if="{{item.timeText}}">{{item.timeText}}</text>
+    </view>
+  </view>
+
+  <view class="card unread-card" bindtap="goMail" hover-class="unread-card-pressed">
+    <view class="unread-mark" aria-hidden="true"></view>
+    <text class="unread-title">未读邮件</text>
+    <view class="unread-summary">
+      <text wx:if="{{mailStatus === 'success'}}" class="unread-count">{{unreadMail}} 封未读 · 已过滤静音</text>
+      <text wx:elif="{{mailStatus === 'error'}}" class="unread-status unread-error">未读数加载失败</text>
+      <text wx:else class="unread-status">未读数加载中</text>
+    </view>
+    <text class="unread-arrow" aria-hidden="true">›</text>
+  </view>
+
+  <view class="repair-entry">
+    <text class="repair-action" bindtap="unpair" hover-class="repair-action-pressed"><text class="repair-mark">●</text>切换服务器 / 重新配对</text>
+  </view>
+</view>

@@ -1,0 +1,11 @@
+--- a/miniprogram/pages/chat/index.wxml
++++ b/miniprogram/pages/chat/index.wxml
+@@ -18,7 +18,7 @@
+       <button class="help-link" data-text="帮助" bindtap="onExampleTap">查看可用指令 →</button>
+     </view>
+     <view wx:for="{{messages}}" wx:key="id" id="msg-{{index}}" class="bubble-row">
+-      <view wx:if="{{item.kind === 'daily_brief' &amp;&amp; item.rows}}" class="brief-card">
++      <view wx:if="{{item.kind === 'daily_brief' && item.rows}}" class="brief-card">
+         <view class="brief-heading"><text class="brief-mark">✦</text><text>每日简报</text></view>
+         <view wx:for="{{item.rows}}" wx:for-item="row" wx:key="index" class="brief-row">
+           <text class="brief-label">{{row.label}}</text><text class="brief-value">{{row.value}}</text>

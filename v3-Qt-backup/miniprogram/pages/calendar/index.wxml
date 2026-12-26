@@ -1,0 +1,120 @@
+<view class="page">
+  <view class="calendar-tools">
+    <view class="calendar-segments">
+      <view class="calendar-segment {{view === 'agenda' ? 'calendar-segment-active' : ''}}" data-v="agenda" bindtap="switchView">日程</view>
+      <view class="calendar-segment {{view === 'month' ? 'calendar-segment-active' : ''}}" data-v="month" bindtap="switchView">月历</view>
+    </view>
+  </view>
+
+  <view wx:if="{{view === 'agenda'}}">
+    <view wx:if="{{agendaError}}" class="agenda-error">
+      <view>{{agendaError}}</view>
+      <button class="btn btn-sm" bindtap="loadAgenda">重试</button>
+    </view>
+    <view class="agenda-day agenda-late" wx:if="{{overdue.length > 0}}">
+      <view class="agenda-heading">已逾期 · {{overdue.length}}</view>
+      <view class="agenda-items">
+        <view class="agenda-axis-row {{activePairKey === node.pairKey ? 'agenda-pair-active' : ''}}" wx:for="{{overdueRows}}" wx:for-item="node" wx:key="nodeKey" data-id="{{node.item.taskId}}" data-key="{{node.item.key}}" data-identity="{{node.item.identity}}" bindtap="openDetail">
+          <view class="agenda-axis-col">
+            <view class="agenda-axis-top agenda-line-{{node.topLine}}"></view>
+            <view class="agenda-axis-bottom agenda-line-{{node.bottomLine}}"></view>
+            <view class="agenda-node agenda-node-{{node.kind}}"></view>
+          </view>
+          <view wx:if="{{node.kind === 'end'}}" class="agenda-end" hover-class="agenda-end-pressed">
+            <text>{{node.timeText}} · {{node.item.title}} 结束</text>
+            <view class="agenda-end-rule"></view>
+          </view>
+          <view wx:else class="agenda-event agenda-event-{{node.item.displayType}} agenda-event-late" hover-class="agenda-event-pressed">
+            <button wx:if="{{node.item.canComplete}}" class="agenda-check" hover-class="agenda-check-pressed" data-id="{{node.item.taskId}}" data-key="{{node.item.key}}" catchtap="completeItem" aria-label="完成 {{node.item.title}}"><view class="agenda-check-box"></view></button>
+            <view wx:elif="{{node.item.displayType === 'ddl'}}" class="agenda-check agenda-check-done" aria-label="已完成">✓</view>
+            <view class="agenda-event-body">
+              <view class="agenda-event-title">{{node.item.title}}</view>
+              <view class="agenda-event-time" wx:if="{{node.item.timeText}}">{{node.item.timeText}}</view>
+              <view class="agenda-overlap" wx:if="{{node.overlapping}}">与其他区间重叠</view>
+            </view>
+            <button class="agenda-delete" hover-class="agenda-delete-pressed" data-id="{{node.item.taskId}}" data-key="{{node.item.key}}" data-identity="{{node.item.identity}}" catchtap="deleteItem" aria-label="删除 {{node.item.title}}">删除</button>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <view wx:for="{{groups}}" wx:key="date" class="agenda-day">
+      <view class="agenda-heading">{{item.date}}</view>
+      <view class="agenda-items">
+        <view class="agenda-axis-row {{activePairKey === node.pairKey ? 'agenda-pair-active' : ''}}" wx:for="{{item.rows}}" wx:for-item="node" wx:key="nodeKey" data-id="{{node.item.taskId}}" data-key="{{node.item.key}}" data-identity="{{node.item.identity}}" bindtap="openDetail">
+          <view class="agenda-axis-col">
+            <view class="agenda-axis-top agenda-line-{{node.topLine}}"></view>
+            <view class="agenda-axis-bottom agenda-line-{{node.bottomLine}}"></view>
+            <view class="agenda-node agenda-node-{{node.kind}}"></view>
+          </view>
+          <view wx:if="{{node.kind === 'end'}}" class="agenda-end" hover-class="agenda-end-pressed">
+            <text>{{node.timeText}} · {{node.item.title}} 结束</text>
+            <view class="agenda-end-rule"></view>
+          </view>
+          <view wx:else class="agenda-event agenda-event-{{node.item.displayType}}" hover-class="agenda-event-pressed">
+            <button wx:if="{{node.item.canComplete}}" class="agenda-check" hover-class="agenda-check-pressed" data-id="{{node.item.taskId}}" data-key="{{node.item.key}}" catchtap="completeItem" aria-label="完成 {{node.item.title}}"><view class="agenda-check-box"></view></button>
+            <view wx:elif="{{node.item.displayType === 'ddl'}}" class="agenda-check agenda-check-done" aria-label="已完成">✓</view>
+            <view class="agenda-event-body">
+              <view class="agenda-event-title">{{node.item.title}}</view>
+              <view class="agenda-event-time" wx:if="{{node.item.timeText}}">{{node.item.timeText}}</view>
+              <view class="agenda-overlap" wx:if="{{node.overlapping}}">与其他区间重叠</view>
+            </view>
+            <button class="agenda-delete" hover-class="agenda-delete-pressed" data-id="{{node.item.taskId}}" data-key="{{node.item.key}}" data-identity="{{node.item.identity}}" catchtap="deleteItem" aria-label="删除 {{node.item.title}}">删除</button>
+          </view>
+        </view>
+      </view>
+    </view>
+    <view wx:if="{{!agendaError && overdue.length === 0 && groups.length === 0}}" class="empty">暂无待办日程</view>
+
+    <view wx:if="{{detailItem}}" class="agenda-detail-mask" bindtap="closeDetail"></view>
+    <view wx:if="{{detailItem}}" class="agenda-detail-sheet" aria-role="dialog" aria-label="日程详情">
+      <view class="agenda-detail-top"><text>日程详情 · 只读</text><button class="agenda-detail-close" hover-class="agenda-detail-close-pressed" catchtap="closeDetail">关闭</button></view>
+      <view class="agenda-detail-title">{{detailItem.title}}</view>
+      <view class="agenda-detail-row"><text class="agenda-detail-label">类型</text><text>{{detailItem.typeText}}</text></view>
+      <view class="agenda-detail-row" wx:if="{{detailItem.date}}"><text class="agenda-detail-label">日期</text><text>{{detailItem.date}}</text></view>
+      <view class="agenda-detail-row" wx:if="{{detailItem.displayType === 'interval' && detailItem.startText}}"><text class="agenda-detail-label">开始</text><text>{{detailItem.startText}}</text></view>
+      <view class="agenda-detail-row" wx:if="{{detailItem.dueText}}"><text class="agenda-detail-label">{{detailItem.displayType === 'interval' ? '结束' : '截止'}}</text><text>{{detailItem.dueText}}</text></view>
+      <view class="agenda-detail-row" wx:if="{{detailItem.displayType === 'ddl'}}"><text class="agenda-detail-label">状态</text><text>{{detailItem.done ? '已完成' : '未完成'}}</text></view>
+    </view>
+  </view>
+
+  <view wx:if="{{view === 'month'}}">
+    <view class="month-toolbar">
+      <button class="btn btn-sm" bindtap="prevMonth">‹</button>
+      <text class="month-title">{{year}} 年 {{month}} 月</text>
+      <button class="btn btn-sm" bindtap="nextMonth">›</button>
+    </view>
+    <view wx:if="{{monthStatus === 'loading'}}" class="month-status">{{monthDataKey ? '正在刷新，显示缓存内容' : '正在加载月历…'}}</view>
+    <view wx:if="{{monthStatus === 'error'}}" class="month-status">{{monthError}}{{monthDataKey ? '，显示缓存内容' : ''}} <button class="btn btn-sm" bindtap="loadMonth">重试</button></view>
+    <view wx:if="{{lunarError}}" class="month-status">农历信息暂不可用，日程仍可查看</view>
+    <view wx:if="{{monthDataKey}}" class="month-grid-card">
+      <view class="month-weekdays">
+        <view class="month-head" wx:for="{{['一','二','三','四','五','六','日']}}" wx:key="*this">{{item}}</view>
+      </view>
+      <view class="month-grid">
+        <view wx:for="{{cells}}" wx:key="date" class="month-cell {{item.date === selectedDate ? 'month-cell-active' : ''}} {{item.isToday ? 'month-cell-today' : ''}} {{item.inMonth ? '' : 'month-cell-other'}}" data-date="{{item.date}}" bindtap="selectDate" hover-class="month-cell-pressed" aria-label="{{item.date}}，{{item.eventCount}}项">
+          <text wx:if="{{item.holiday === 'rest'}}" class="tag-rest">休</text>
+          <text wx:if="{{item.holiday === 'work'}}" class="tag-work">班</text>
+          <view class="day-num">{{item.day}}</view>
+          <view class="month-event-marker"><text wx:if="{{item.eventCount > 1}}">+{{item.eventCount - 1}}</text><text wx:else>{{item.eventSymbol}}</text></view>
+        </view>
+      </view>
+    </view>
+    <view wx:if="{{monthDataKey}}" class="month-inspector">
+      <view class="month-inspector-date">{{selectedDate}}</view>
+      <view wx:if="{{selectedLunar}}" class="month-inspector-lunar">农历 {{selectedLunar}}</view>
+      <view class="month-inspector-count">{{dayEvents.length}} 项安排</view>
+      <view wx:if="{{dayEvents.length === 0}}" class="month-empty">当日无安排</view>
+      <view class="month-event-list">
+        <view wx:for="{{dayEvents}}" wx:key="identity" class="month-event month-event-{{item.type}}">
+          <text class="month-event-symbol">{{item.type === 'interval' ? '●' : item.type === 'label' ? '#' : '□'}}</text>
+          <view class="month-event-body">
+            <view class="month-event-title">{{item.title}}</view>
+            <view wx:if="{{item.timeText}}" class="month-event-time">{{item.timeText}}</view>
+          </view>
+        </view>
+      </view>
+    </view>
+  </view>
+
+</view>

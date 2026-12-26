@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Z.T.L · 服务器维护端 · 交互演示</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#14171c;--panel:#1a1e25;--hi:#232933;--well:#11151b;--rail:#111318;--line:#2a303a;--sub:#9ba6b7;--fg:#edf0f5;--muted:#7f8b9b;--red:#ed8792;--ok:#80c9a3;--blue:#76bbef;--pink:#e894b3;--amber:#e9b577;--green:#a4d08d;--teal:#70cbbb;--purple:#aa9cef;--a:var(--blue);--soft:color-mix(in srgb,var(--a) 12%,transparent);font:14px/1.55 'Segoe UI','Microsoft YaHei UI','PingFang SC',sans-serif;color:var(--fg);background:var(--bg)}
+body{margin:0}button,input,textarea,select{font:inherit;color:inherit;border-radius:7px;min-width:0}button,.action{cursor:pointer;transition:background .14s,border-color .14s}button{display:inline-flex;align-items:center;justify-content:center;gap:7px;background:var(--panel);border:1px solid var(--line);padding:7px 12px;font-size:13px;white-space:nowrap}button:hover,.action:hover{background:var(--hi);border-color:var(--muted)}button:active{transform:translateY(1px)}button:disabled{opacity:.42;pointer-events:none}.flat{border-color:transparent;background:none;color:var(--sub)}.flat:hover{color:var(--fg);border-color:transparent}.hot{background:var(--a);color:#111820;border-color:transparent;font-weight:600}.hot:hover{background:color-mix(in srgb,var(--a) 83%,white)}.bad{color:var(--red)}.ok{color:var(--ok)}.accent{color:var(--a)}.sub,small,time{color:var(--sub)}small,time{font-size:12px}time,.num{font-variant-numeric:tabular-nums}svg{flex-shrink:0;vertical-align:middle}h1,h2,h3,p{margin:0}h1{font-size:19px}h2{font-size:17px}h3{font-size:14px}h1,h2,h3,b,strong{font-weight:600}p{overflow-wrap:anywhere}input,textarea,select{padding:8px 10px;background:var(--well);border:1px solid var(--line);width:100%}input[type=checkbox],input[type=radio]{width:16px;height:16px;accent-color:var(--a);margin:0}input[type=file]{font-size:12px}textarea{resize:vertical;min-height:112px}label{display:grid;gap:6px;font-size:13px}label.check{display:flex;align-items:center;gap:8px;cursor:pointer}button:focus-visible,.action:focus-visible,input:focus,select:focus,textarea:focus{outline:2px solid var(--a);outline-offset:2px}::selection{background:var(--a);color:var(--bg)}
+[hidden]{display:none!important}*{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--sub) 35%,transparent) transparent}.row{display:flex;align-items:center;gap:10px;min-width:0}.between{justify-content:space-between}.wrap{flex-wrap:wrap}.grow{flex:1;min-width:0}.stack{display:flex;flex-direction:column;gap:14px;min-width:0}.stack>*{flex-shrink:0}.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.clip{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.box{padding:18px;border:1px solid var(--line);border-radius:12px;background:var(--panel);min-width:0}.scroll{overflow:auto;min-height:0;min-width:0;overscroll-behavior:contain}.pad{padding:22px 26px}.center{display:grid;place-items:center;text-align:center}.rule{border-top:1px solid var(--line);margin:3px 0}.top{padding:15px 24px;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line);min-height:66px;flex-wrap:wrap}.top h1{display:flex;align-items:center;gap:10px}.top h1:before{content:'';width:4px;height:19px;border-radius:4px;background:var(--a)}.pill{display:inline-flex;gap:6px;align-items:center;background:color-mix(in srgb,currentColor 10%,transparent);padding:3px 9px;font-size:12px;border-radius:99px;white-space:nowrap}.dot{width:7px;height:7px;border-radius:50%;background:currentColor;display:inline-block;flex:none}.seg{display:flex;align-items:center;background:var(--well);padding:3px;gap:2px;border-radius:9px;max-width:100%;overflow:auto}.seg button{flex:1;border:0;background:none;color:var(--sub);padding:6px 13px}.seg button.sel,.sel{background:color-mix(in srgb,var(--a) 14%,transparent);color:var(--a)}.tip{padding:11px 14px;border-radius:8px;font-size:13px;background:color-mix(in srgb,currentColor 8%,transparent)}.empty{padding:54px 16px;text-align:center;color:var(--sub);display:grid;justify-items:center;gap:12px}.mark{display:inline-flex;align-items:center;gap:11px;letter-spacing:1.6px;font-size:19px;font-weight:650}.mark svg{border-radius:10px;box-shadow:0 3px 10px #0002}
+#app{height:100dvh;display:flex;overflow:hidden;position:relative}#main{min-width:0;flex:1;display:flex;flex-direction:column;position:relative}#main>.scroll{flex:1}#veil{position:absolute;inset:0;z-index:50;background:#070e1c88;display:grid;place-items:center;backdrop-filter:blur(2px)}.pop{background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:0 24px 80px #0004;width:min(500px,94%);max-height:91%;overflow:auto;padding:22px;animation:enter .18s ease-out}.wide{width:min(720px,94%)}.drawer{justify-self:end;width:min(418px,100%);height:100%;max-height:none;border-radius:0;padding:24px;animation:slide .21s ease-out}.foot{justify-content:flex-end;gap:8px;display:flex;align-items:center;flex-wrap:wrap}.drawer .foot{margin-top:auto;padding-top:14px;border-top:1px solid var(--line)}.pop .head{margin-bottom:6px}.pop textarea.big{height:32vh}#toast{position:absolute;bottom:8%;max-width:90%;left:50%;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:11px 19px;border-radius:12px;box-shadow:0 10px 42px #0004;z-index:90;font-size:13px;pointer-events:none;width:max-content}#debug{position:fixed;z-index:45;right:16px;bottom:14px;background:#212837e8;border-color:#ffffff26;color:#dde8f5;font-size:12px;box-shadow:0 4px 16px #081a321a;backdrop-filter:blur(14px);padding:7px 11px;border-radius:40px}.dbg{padding:12px;background:var(--well);border-radius:9px}.dbg button{padding:7px 10px}.dbg h3{margin-bottom:9px}.debugger{--a:var(--blue);width:min(428px,100%)}.iconbtn{padding:7px}.muted{color:var(--muted)}
+@keyframes enter{from{opacity:0;transform:translateY(8px)}}@keyframes slide{from{transform:translateX(100%)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media(max-width:700px){.pad,.top{padding:13px}.cols{grid-template-columns:minmax(0,1fr)}.top{gap:7px}.box{padding:13px}button{padding:7px 10px}.seg button{padding:6px 9px}.pop{padding:17px}}#veil{overflow:hidden}.pop{overscroll-behavior:contain}.pop .head h2{overflow-wrap:anywhere}.top>.seg{min-width:0}.action:focus-visible{outline-offset:-2px}.seg button{flex-shrink:0}.hero .dock{max-width:100%}
+:root{color-scheme:light;--bg:#f4f6fa;--panel:#fff;--hi:#eef2f8;--well:#eaeef5;--line:#dfe5ef;--sub:#657489;--fg:#182436;--muted:#8996a9;--red:#bd4655;--ok:#237963;--blue:#266faa;--pink:#b04c76;--amber:#9c6024;--green:#4d7939;--teal:#21796d;--purple:#6e5fbb}.hot{color:white}.hot:hover{background:color-mix(in srgb,var(--a) 90%,black)}input,textarea,select{background:var(--bg)}.sel{color:var(--a)}.manager{--a:#14796e;--bg:#f2f5f7;--line:#dce4e8;--fg:#192b38;--sub:#617485;--well:#e7edf1;--ok:#117360}.manager #rail{display:flex;flex-direction:column;width:224px;background:#122533;color:#edf4f6;padding:24px 14px 20px;gap:4px}.brand{padding:0 10px 26px}.brand small{display:block;color:#abc2cc;letter-spacing:1.5px;font-size:11px;padding-left:46px}.navBtn{border:none;justify-content:flex-start;gap:13px;padding:12px 15px;background:none;color:#bbced7;font-size:14px}.navBtn:hover{color:#fff;background:#ffffff0d}.navBtn.sel{background:#245051;color:#acfae3}.label{color:#87a1ac;padding:16px 14px 7px;font-size:12px}.remote{margin-top:10px;padding:15px 12px;background:#1a3342;border-radius:10px;color:#ecf6fb;border:none;gap:10px;font-size:12px}.remote small{color:#a9c1ce}.mgrtop{border-bottom:1px solid var(--line);padding:14px 30px;background:white}.manager #content{padding:26px 32px 72px}.surface{max-width:1130px;margin:auto;gap:20px}.manager h1{font-size:24px;letter-spacing:.2px}.manager .box{border-radius:12px;gap:15px;padding:21px;box-shadow:0 2px 3px #14334703}.manager .box h3{font-size:16px}.manager .box h3 svg{margin-right:9px;color:var(--a)}.split{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(268px,1fr);align-items:start;gap:20px}.statusHero{position:relative;overflow:hidden;background:#133c46;color:white;border-radius:13px;isolation:isolate;padding:26px 28px;min-height:192px;display:flex;align-items:center}.statusHero small{color:#b5d7dd}.statusHero h2{font-size:25px}.statusHero .pill{color:#a3efd1}.statusHero .viz{position:absolute;right:1%;width:53%;height:97%;z-index:-1}.healthgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.healthgrid strong{font-size:24px;line-height:1.1}.kv{border-top:1px solid var(--line);padding:11px 0;overflow-wrap:anywhere}.kv:last-child{padding-bottom:0}.manager .steps{padding:7px 0}.steps>div{position:relative;padding:0 0 23px 38px;color:var(--sub)}.steps>div:last-child{padding-bottom:0}.steps>div:before{content:'';position:absolute;left:12px;top:22px;height:calc(100% - 22px);border-left:1px solid var(--line)}.steps>div:last-child:before{display:none}.steps i{position:absolute;left:0;display:grid;place-items:center;width:25px;height:25px;background:var(--well);border-radius:50%;font-style:normal;font-size:12px}.steps .past i{background:#d8f1e8;color:var(--ok)}.steps .now i{background:var(--a);color:white}.steps .now{color:var(--a);font-weight:600}.term{background:#142935;color:#cfe7ed;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.94;border-radius:10px;padding:15px 18px;font:13px/1.9 Consolas,'Microsoft YaHei',monospace;max-height:350px;overflow:auto}.meter{height:6px;background:var(--well);border-radius:4px;overflow:hidden}.meter i{display:block;background:var(--a);height:100%}.manager .pop{background:white}.manager .danger{background:#b9354a;color:white}.flag{background:#fff3dc;color:#925613}.manager .box .row{flex-wrap:wrap}.navBtn .dot{margin-left:auto}.manager .seg button{padding-inline:9px}.manager .drawer{width:min(462px,100%)}.manager #debug{background:#143345}
+@media(max-width:1000px){.manager #rail{width:68px;padding-inline:8px}.manager #rail span,.manager #rail .brand small,.manager #rail .label,.manager #rail .remote div{display:none}.manager #rail button{justify-content:center}.brand{padding:0 7px 18px}.manager #content{padding-inline:16px}.manager .box{padding:15px}.split{grid-template-columns:1fr}.mgrtop{padding:12px 16px}.healthgrid{gap:6px}}
+@media(max-width:665px){.manager #rail{width:50px;padding-inline:3px}.manager .navBtn{padding:11px 3px}.manager .statusHero{padding:20px}.statusHero .viz{opacity:.22;width:100%}.manager .healthgrid{grid-template-columns:1fr}.manager #content{padding:15px 11px 70px}.manager .seg{flex-wrap:wrap}.mgrtop{flex-wrap:wrap}.manager .box{padding:12px}.manager .brand{padding-inline:4px}.manager .box h3{font-size:14px}.manager .cols{grid-template-columns:1fr}.manager .term{font-size:11px}}.manager #content{scroll-padding-bottom:75px}.manager .kv strong{overflow-wrap:anywhere}.manager .statusHero h2{overflow-wrap:anywhere}.manager #debug{bottom:6px}.manager .box{gap:12px}.manager .kv{padding:8px 0}.manager .statusHero{min-height:174px;padding-block:19px}
+</style></head>
+<body class="manager"><div id="app"><nav id="rail" aria-label="主导航"></nav><main id="main"></main><button id="debug" onclick="debug()" title="调试面板 F2"></button><div id="veil" hidden></div><div id="toast" role="status" hidden></div></div>
+<script>
+"use strict";
+
+const $=id=>document.getElementById(id), main=$('main'), rail=$('rail'), veil=$('veil'), D=document.documentElement
+const paths={
+home:'M3 10l9-7 9 7v10h-6v-7H9v7H3Z',mail:'M3 5h18v14H3ZM3 6l9 7 9-7',
+cal:'M3 6h18v15H3ZM7 3v5M17 3v5M3 11h18M8 15h2M14 15h2',
+note:'M5 3h14v13l-5 5H5ZM14 21v-5h5M9 8h6M9 12h4',chat:'M21 11a9 8 0 1 1-16 5L3 21l5-3M3 11a9 8 0 0 1 18 0M8 11h.1M12 11h.1M16 11h.1',
+cfg:'M4 6h6m4 0h6M4 12h11m4 0h1M4 18h1m4 0h11M14 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M19 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M9 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
+cloud:'M6 18a5 5 0 0 1 0-10 7 7 0 0 1 13 2 4 4 0 0 1 0 8Z',lock:'M5 10h14v11H5ZM8 10V7a4 4 0 0 1 8 0v3M12 14v3',left:'M15 5l-7 7 7 7',right:'M9 5l7 7-7 7',close:'M6 6l12 12M6 18 18 6',plus:'M12 4v16M4 12h16',panel:'M3 4h18v16H3ZM9 4v16',check:'M4 12l5 5L20 6',refresh:'M20 10a8 8 0 1 0-1 7M20 4v6h-6',filter:'M3 5h18l-7 8v6l-4 2v-8Z',copy:'M8 8h12v13H8ZM16 5V3H4v13h1',file:'M6 3h8l5 5v13H6ZM14 3v6h5',link:'M10 8l3-3a5 5 0 0 1 7 7l-3 3M14 16l-3 3a5 5 0 0 1-7-7l3-3M9 15l6-6',folder:'M2 6h8l2 2h10v12H2Z',star:'M12 2l3 7h7l-5.5 5 2 7L12 17l-6.5 4 2-7L2 9h7Z',send:'M2 11l20-9-8 20-3-8ZM11 14 22 2',server:'M3 4h18v6H3ZM3 14h18v6H3ZM7 7h1M7 17h1',deploy:'M4 15v5h16v-5M12 16V3M7 8l5-5 5 5',logs:'M4 4h16v16H4ZM8 9l3 3-3 3M13 15h3',backup:'M4 5v5h5M4 10a8 8 0 1 1 1 7M12 8v5l3 2',pulse:'M2 12h5l3-9 4 18 3-9h5',warn:'M12 3l10 18H2ZM12 9v5M12 17v.2',user:'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 6 0 0 1 16 0',sun:'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1 1M18 18l1 1M5 19l1-1M18 6l1-1'}
+const icon=(name,size=18)=>'<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[name]+'"/></svg>'
+const brand='<div class="mark"><svg width="38" height="38" viewBox="0 0 40 40" role="img" aria-label="Z.T.L"><defs><linearGradient id="spectrum" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#76bbef"/><stop offset=".20" stop-color="#70cbbb"/><stop offset=".38" stop-color="#a4d08d"/><stop offset=".55" stop-color="#e9b577"/><stop offset=".76" stop-color="#e894b3"/><stop offset="1" stop-color="#aa9cef"/></linearGradient></defs><rect x=".5" y=".5" width="39" height="39" rx="10" fill="#19212e" stroke="#ffffff22"/><path fill="url(#spectrum)" d="M9 8 H32 L31 13 L15 27 H31 L30 32 H7 L8 27 L24 13 H8 Z"/></svg><span>Z.T.L</span></div>'
+const esc=t=>String(t??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
+const val=id=>$(id)?.value.trim()||'', checked=id=>!!$(id)?.checked, pad=n=>String(n).padStart(2,'0')
+const b=(t,act,cl='',title='')=>'<button type="button" class="'+cl+'" onclick="'+esc(act)+'" '+(title?'title="'+esc(title)+'" aria-label="'+esc(title)+'"':'')+'>'+t+'</button>'
+const ib=(i,act,t)=>b(icon(i),act,'flat iconbtn',t),row=(s,cl='')=>'<div class="row '+cl+'">'+s+'</div>',bar=s=>row(s,'between wrap'),stack=(s,cl='')=>'<div class="stack '+cl+'">'+s+'</div>',box=(s,cl='')=>stack(s,'box '+cl)
+const gap='<div class="grow"></div>',rule='<div class="rule"></div>', tag=(s,cl='accent')=>'<span class="pill '+cl+'">'+s+'</span>',small=s=>'<small>'+s+'</small>', hint=(s,cl='sub')=>'<div class="tip '+cl+'">'+s+'</div>'
+const seg=(a,k,act)=>row(a.map((x,i)=>b(x,act.replace('@',i),k===i?'sel':'')).join(''),'seg')
+const field=(label,id,v='',type='text',ph='',attrs='')=>'<label>'+label+'<input autocomplete="off" type="'+type+'" id="'+id+'" value="'+esc(v)+'" placeholder="'+esc(ph)+'" '+attrs+'></label>'
+const check=(label,id,y,act='')=>'<label class="check"><input type="checkbox" id="'+id+'" '+(y?'checked':'')+' onchange="'+esc(act)+'">'+label+'</label>'
+const select=(label,id,a,v,act='')=>'<label>'+label+'<select id="'+id+'" onchange="'+esc(act)+'">'+a.map(x=>'<option '+(x===v?'selected':'')+'>'+esc(x)+'</option>').join('')+'</select></label>'
+const cols=s=>'<div class="cols">'+s+'</div>',foot=s=>'<div class="foot">'+s+'</div>', empty=(t,s='')=>'<div class="empty">'+icon('folder',32)+t+s+'</div>'
+const pane=(s,cl='pad')=>'<div class="scroll '+cl+'" id="content">'+s+'</div>',pageHead=(t,s='')=>'<div class="top"><h1>'+t+'</h1>'+gap+s+'</div>'
+let toastTimer,closeHook=null
+function toast(t){clearTimeout(toastTimer);$('toast').textContent=t;$('toast').hidden=false;toastTimer=setTimeout(()=>$('toast').hidden=true,2900)}
+function hide(){veil.hidden=true;veil.innerHTML='';let f=closeHook;closeHook=null;if(f)f()}
+function pop(title,html,cl='',hook=null){
+  if(!veil.hidden)hide()
+  closeHook=hook;veil.hidden=false
+  veil.innerHTML='<section role="dialog" aria-modal="true" class="pop stack '+cl+'">'+row('<h2>'+title+'</h2>'+gap+ib('close','hide()','关闭'),'head')+html+'</section>'
+  veil.querySelector('button')?.focus({preventScroll:true})
+}
+const cancel=b('取消','hide()','flat')
+function ask(t,s,a,label='确定'){pop(t,'<p>'+s+'</p>'+foot(cancel+b(label,'hide();'+a,'hot')))}
+function group(t,items){return '<section class="dbg"><h3>'+t+'</h3>'+row(items.map(([name,a,on])=>b(name,a,on?'sel':'')).join(''),'wrap')+'</section>'}
+async function copy(t){try{await navigator.clipboard.writeText(t);toast('已复制')}catch{pop('选择并复制','<textarea readonly onclick="this.select()">'+esc(t)+'</textarea>')}}
+veil.onclick=e=>{if(e.target===veil)hide()}
+$('debug').innerHTML=icon('cfg',15)+'<span>调试面板</span>'
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&!veil.hidden)hide()
+  if(e.key==='F2'){e.preventDefault();debug()}
+  if(e.key==='Tab'&&!veil.hidden){let a=[...veil.querySelectorAll('button,input,select,textarea')].filter(x=>x.offsetWidth&&!x.disabled);if(e.shiftKey&&document.activeElement===a[0]){e.preventDefault();a.at(-1).focus()}else if(!e.shiftKey&&document.activeElement===a.at(-1)){e.preventDefault();a[0].focus()}}
+})
+
+
+const pages=['服务概览','连接与证书','部署与更新','密码与接入','服务配置','备份与恢复','运行日志'],pics=['pulse','server','deploy','lock','cfg','backup','logs']
+const modes=['日常更新','首次部署','清除后重建'],steps=['环境预检','上传并校验发布包','构建候选版本','切换服务版本','HTTPS 健康检查','部署完成']
+let tab=0,addr='192.0.2.24',domain='cloud.example.test',sshPort=22,trusted=true,scanned=true,tls=0,auth=0,source=0,mode=0,release=false,version='3.2.0',running=false,step=-1,timer,fault='',ready=true,edit=0,backupIndex=0,logType=0,globalSet=true,weatherReady=true,backupNo=4
+let conf={city:'北京海淀',adcode:'110108',title:'阅读与时间管理',sub:'个人笔记 · 学习记录',author:'知行',icp:'京ICP备示例号',police:'京公网安备示例号',appId:'wx-demo-2026',corp:'demo-org',agent:'1000002',target:'个人账号'}
+const backups=['12-24 03:23','12-23 03:23','12-22 03:23'].map((date,i)=>({date,name:'ztl-snapshot-00'+(3-i),size:124-i*2,auto:true}))
+const logs=[['15:10:03','健康检查通过 · HTTPS 200 · 42 ms','服务'],['15:08:21','桌面设备完成增量同步','服务'],['14:52:12','收信任务完成 · 1 封新邮件','任务'],['08:00:02','已生成定时简报','任务'],['03:23:01','自动备份完成 · 124 MB','任务'],['昨天 15:40','版本切换完成 · v3.2.0','部署']]
+const now=()=>new Date().toTimeString().slice(0,8)
+function log(t,k='服务'){logs.unshift([now(),t,k])}
+const block=(pic,h,body)=>box('<h3>'+icon(pic,19)+h+'</h3>'+body),kv=(k,v)=>row('<span class="sub">'+k+'</span>'+gap+'<b>'+v+'</b>','kv'),split=(a,b)=>'<div class="split">'+stack(a)+stack(b)+'</div>'
+const normal=()=>trusted&&ready&&!['异常','恢复检查'].includes(fault)
+function go(i){hide();tab=i;render()}
+const errors={指纹:'服务器指纹发生变化。已暂停远程操作，请重新核实目标主机。',异常:'健康检查失败，客户端可能无法连接。',回退:'新版健康检查失败，已切回原程序。数据未随程序回退。',恢复检查:'程序自动回退未完成。请暂停写入，核对备份和凭据后再恢复。',证书:'HTTPS 证书即将到期，请检查域名并更新证书。',坏包:'发布包校验不通过，请重新选择完整的服务端 ZIP。',密钥:'天气服务凭据失效，请在服务配置中更换。'}
+function render(){
+ rail.innerHTML='<div class="brand">'+brand+small('服务器维护')+'</div>'+pages.map((p,i)=>(i===0||i===3||i===5?'<div class="label">'+({0:'服务器',3:'配置',5:'维护'})[i]+'</div>':'')+b(icon(pics[i])+'<span>'+p+'</span>'+(i===2&&running?'<i class="dot"></i>':''),'go('+i+')','navBtn '+(tab===i?'sel':''),p)).join('')+gap+b(icon('server',20)+'<div>个人云　'+(trusted?'已连接':'未连接')+'<br>'+small(esc(addr))+'</div>','go(1)','remote','目标服务器')
+ const dest=({指纹:1,异常:6,回退:6,恢复检查:5,证书:1,坏包:2,密钥:4})[fault]
+ let notice=!ready?hint('首次安装　·　检测并确认主机 → 设置全局密码 → 配置高德与首个城市 → 选择发布包部署 → 导出连接文件','accent'):fault?row(icon('warn')+'<div class="grow">'+errors[fault]+'</div>'+(tab===dest?'':b('处理','go('+dest+')')),'tip bad'):''
+ const head=row(icon('server')+'<b class="clip">'+esc(domain)+'</b>'+tag('本地模拟','sub')+gap+(running?b('查看部署进度','go(2)','sel'):'')+b(icon('refresh',16)+'刷新','refreshStatus()','flat'),'mgrtop')
+ const op=[b(icon('deploy',16)+'部署更新','go(2)','hot'),'','',b('导出连接文件','exportConn()','hot'),'',b(icon('plus',16)+'创建备份','backup()','hot'),b('重启服务','restart()')][tab]
+ main.innerHTML=head+pane(stack(bar('<h1>'+pages[tab]+'</h1>'+op)+notice+[overview,connection,deployment,access,services,backupPage,logPage][tab](),'surface'))
+}
+function refreshStatus(){log(normal()?'已刷新 · 服务可用':'已刷新 · 等待处理');render();toast('模拟状态已刷新')}
+function graph(){
+ let wave=''
+ for(let j=0;j<20;j++){
+   let path=''
+   for(let i=0;i<=450;i+=3)path+=(i?' L':'M')+i+' '+(104+Math.sin(i/60+j/9)*(22+j*1.8)+Math.sin(i/29+j/22)*11)
+   wave+='<path d="'+path+'" stroke="url(#fade)" fill="none" stroke-width="1.15" opacity="'+(.4+j*.03)+'"/>'
+ }
+ return '<svg class="viz" viewBox="0 0 450 206"><defs><linearGradient id="fade"><stop stop-color="#57d4b6" stop-opacity="0"/><stop offset=".48" stop-color="#62e3c4"/><stop offset="1" stop-color="#93c9f3" stop-opacity=".25"/></linearGradient></defs>'+wave+'</svg>'
+}
+function overview(){
+ const hero='<section class="statusHero">'+graph()+stack('<div>'+tag('●　'+(normal()?'运行正常':!trusted?'等待连接':!ready?'等待部署':'服务异常'))+'</div><h2>'+esc(domain)+'</h2>'+small((ready?'Z.T.L Server　v'+version:'尚未安装')+'　·　Ubuntu 24.04 LTS')+small(esc(addr)+'　/　SSH '+sshPort))+'</section>'
+ const metrics='<div class="healthgrid">'+[['HTTPS 延迟','42 ms'],['磁盘使用','31.8 GB'],['最近备份',backups[0]?.date.slice(-5)||'无']].map(([l,n],i)=>box(small(l)+'<strong>'+(normal()?n:'—')+'</strong>'+(i===1?'<div class="meter"><i style="width:40%"></i></div>':small(i?'每日 03:23':'最近一次检查')))).join('')+'</div>'
+ const activities=logs.slice(0,4).map(([d,t])=>row(small(d)+'<span class="grow">'+esc(t)+'</span>','kv')).join('')
+ const checks=['业务服务','邮件与提醒','HTTPS 证书','数据备份'].map((x,i)=>kv(x,tag(!normal()?'待检查':i===2&&fault==='证书'?'将到期':i===2?'有效 78 天':'正常',normal()&&!(i===2&&fault==='证书')?'ok':'bad'))).join('')
+ return hero+split(metrics+block('logs','最近活动',activities+b('查看运行日志','go(6)','flat')),block('pulse','服务检查',checks)+block('link','客户端接入',small('部署成功后，桌面端导入连接文件并输入全局密码。')+b('导出 .ztlconn','exportConn()')+b('管理全局密码','go(3)','flat')))
+}
+function connection(){
+ const identity=auth?field('私钥文件','identity','demo_ed25519')+field('私钥口令','phrase','','password','仅供演示'):field('SSH 登录密码','rootpw','','password','已填入模拟凭据')
+ let details=scanned?box('<b>Ubuntu 24.04　·　64 位</b>'+small('主机 '+esc(addr)+'　·　磁盘可用 48 GB')+hint('SSH 指纹 · 演示值<br>SHA256:ztl-demo-24-'+(fault==='指纹'?'CHANGED':'7A29F1'),'sub')+check('已通过可信记录核对地址和指纹','trust',trusted,'trustHost(this.checked)')):small('检测后，请先核对服务器身份。')
+ const host=cols(field('服务器地址','host',addr)+field('SSH 端口','port',sshPort,'number'))+seg(['root 密码','SSH 私钥'],auth,'auth=@;render()')+identity+field('镜像源前缀（可选）','mirror','','text','使用默认镜像源')+b('检测服务器与 SSH 指纹','scan()','hot')+details
+ const opts=['自动签发与续期','手动上传','自签名测试']
+ let cert=field('HTTPS 域名','domain',domain)+select('签发方式','tls',opts,opts[tls],'tls=this.selectedIndex;render()')+(tls===1?field('证书 .pem','pem','example.pem')+field('证书私钥 .key','key','example.key'):small(tls?'仅用于演示测试环境。':'Let’s Encrypt · 确认域名已解析，开放 80 与 443 端口。'))+kv('当前状态',fault==='证书'?'剩余 2 天':ready?'已签发':'待申请')+b('申请或热更新证书','renew()')
+ return split(block('server','目标主机',host)+hint('所有连接均为模拟，请勿填写真实凭据。'),block('lock','HTTPS 证书',cert)+b('前往部署与更新　›','go(2)'))
+}
+function scan(){
+ if(!val('host')||!(+val('port')>0&&+val('port')<=65535))return toast('请检查地址和端口')
+ addr=val('host');sshPort=+val('port');scanned=true;trusted=false;log('主机检测完成，等待核对指纹');render();toast('请核对下方指纹')
+}
+function trustHost(v){trusted=v;if(fault==='指纹'&&v)fault='';log(v?'已核对演示指纹':'已撤销信任');render()}
+function guard(){if(!trusted){go(1);toast('请先检测并确认主机指纹');return false}if(running){toast('部署进行中，请稍后再试');return false}return true}
+function renew(){if(!guard())return;if(!val('domain').includes('.'))return toast('请填写域名');domain=val('domain');if(fault==='证书')fault='';log('已模拟热更新证书');render();toast('证书已更新')}
+
+function deployment(){
+ const pick=block('file','独立服务端发布包',seg(['本地 ZIP','下载地址'],source,'source=@;release=false;render()')+(source?field('下载地址','url','https://releases.example.test/ztl.zip')+field('校验摘要','sha','demo-3.3.0-41fd'):small('ztl-server-3.3.0.zip　·　演示样包'))+b(source?'下载并校验样包':'选择并校验样包','inspect()')+(release?hint('✓　v3.3.0　·　发布清单与文件校验通过','ok'):''))
+ const form=block('deploy','部署模式',seg(modes,mode,'mode=@;render()')+hint(['保留现有数据，不清理其他业务。建议先创建备份。','仅供专用服务器。将清理其他旧应用和业务数据。','将删除现有 Z.T.L 数据库、备份、令牌和证书，无法撤销。'][mode],mode?'bad':'sub')+kv('目标',esc(addr))+kv('HTTPS 域名',esc(domain))+b('部署所选发布包','confirmDeploy()','hot'))
+ let progress=block('pulse','操作进度','<div class="steps">'+steps.map((x,i)=>`<div class="${i<step||step===5?'past':i===step?'now':''}"><i>${i<step||step===5?'✓':i+1}</i>${x}</div>`).join('')+'</div>'+(running?b(step<3?'请求停止预检／构建':'已切换，等待健康检查','stopDeploy()','flat'):step===5?b('导出连接文件','exportConn()','hot'):small(step===-1?'等待任务开始':'任务已中止，请查看日志'))+b('查询操作进度','refreshStatus()','flat'))
+ return split(running?block('deploy','正在更新 · v3.3.0','<div class="meter"><i style="width:'+((step+1)*16)+'%"></i></div>'+logView(logs.slice(0,6))):pick+form,progress)
+}
+function inspect(){if(source&&(!val('url')||!val('sha')))return toast('请填写下载地址和校验摘要');release=true;if(fault==='坏包')fault='';log('演示包检查通过','部署');render()}
+function confirmDeploy(){
+ if(!guard())return
+ if(!release)return toast('请先选择并校验发布包')
+ if(!weatherReady&&globalSet){edit=0;go(4);return toast('请先初始化高德服务与首个偏好城市')}
+ if(!globalSet)return go(3),toast('新安装请先设置全局密码')
+ pop('确认'+modes[mode],kv('服务器',esc(addr))+hint(['保留数据更新到 v3.3.0。','将清理其他旧应用及其数据，请确认这是专用服务器。','将永久清除原有云端数据、备份和凭据。'][mode],mode?'bad':'sub')+(mode?field('输入目标地址确认','verifyHost','','text',addr):'')+small('只运行本页动画，不会连接或清理真实主机。')+foot(cancel+b('开始模拟部署','startDeploy()',mode?'danger':'hot')))
+}
+function startDeploy(){
+ if(mode&&val('verifyHost')!==addr)return toast('地址不匹配')
+ hide();step=0;running=true;fault='';log(steps[0],'部署');render()
+ timer=setInterval(()=>{step++;log(steps[step],'部署');if(step===5){clearInterval(timer);running=false;ready=true;version='3.3.0';if(mode===2)backups.length=0;mode=0;toast('模拟部署成功')}if([0,2,6].includes(tab))render()},1350)
+}
+function stopDeploy(){if(step>=3)return toast('版本切换后不能中止');clearInterval(timer);running=false;step=-2;log('已停止，保留原服务','部署');render()}
+function access(){
+ return split(block('lock',globalSet?'修改全局密码':'设置全局密码',small('桌面端首次进入与查看秘密使用同一密码。SSH 登录凭据单独管理。')+(globalSet?field('原密码','old','','password','演示密码 246810'):'')+field('新密码','newpw','','password','只填虚构内容')+field('再次输入','twice','','password')+b('确认保存','passwordDemo()','hot')+small('仅演示确认流程，其他页面的演示密码始终为 246810。')),block('link','桌面端连接文件',kv('目标域名',esc(domain))+kv('服务状态',normal()?'可用':'待就绪')+b('导出 .ztlconn','exportConn()')+small('小程序配对码在桌面「设置 → 连接与设备」生成。')))
+}
+function passwordDemo(){if(!guard())return;if(globalSet&&val('old')!=='246810')return toast('原密码不正确');if(!val('newpw')||val('newpw')!==val('twice'))return toast('请填写两次相同的新密码');globalSet=true;log('全局密码设置完成 · 模拟');render();toast('已完成密码确认演示')}
+function exportConn(){if(!normal()||!globalSet)return toast('需先完成连接、部署和全局密码设置');pop('导出桌面连接文件',box(icon('file',30)+'<b>library.ztlconn</b>'+small(esc(domain)+'　·　仅供演示'))+hint('在桌面 Demo 调试面板中选择「首次导入」即可继续。本页不生成真实凭据。')+foot(b('模拟导出',`hide();toast('已模拟导出连接文件')`,'hot')))}
+const servicesNames=['天气与助手','微信小程序','企业微信','备案首页']
+function services(){
+ const f=(k,t)=>field(t,k,conf[k]),key=t=>field(t,'key'+t,'','password','留空保留原值，演示请勿使用真值')
+ let inner=[
+ block('sun','高德天气　'+tag(weatherReady?'已初始化':'首次部署必填',weatherReady?'ok':'bad'),small('首个城市用作初始偏好。日常添加和切换城市请在桌面设置完成。')+cols(f('city','初始偏好城市')+f('adcode','六位行政区编码'))+(weatherReady?key('高德 Web 服务 Key'):field('高德 Web 服务 Key','key高德 Web 服务 Key','','password','请输入演示值'))+(!weatherReady||fault==='密钥'?b('填入演示凭据',`$('key高德 Web 服务 Key').value='DEMO-AMAP';$('keyDeepSeek API Key').value='DEMO-DS'`):''))+block('chat','DeepSeek',key('DeepSeek API Key')+small('只把本次指令交给 DeepSeek 解析任务和参数。查询数据、生成简报和确认执行由个人云完成。')),
+ block('link','微信小程序',f('appId','AppID')+key('AppSecret')+kv('请求域名','https://'+esc(domain))),
+ block('chat','企业微信',cols(f('corp','企业 ID')+f('agent','应用 ID'))+key('应用 Secret')+f('target','通知接收人')+hint('推送 DDL、区间开始提醒、简报和非静音来信。邮件只含发件人、时间和标题。收到的指令沿用 Chat 的解析与确认流程。')+b('预览企业微信','wecomDemo()')+key('回调 Token')+key('EncodingAESKey')+small('回调地址　https://'+esc(domain)+'/v1/wecom/callback')),
+ block('home','公开页面',f('title','站点标题')+f('sub','副标题')+f('author','署名')+f('icp','ICP备案号')+f('police','公安联网备案号（可选）'))
+ ][edit]
+ return seg(servicesNames,edit,'edit=@;render()')+split(inner+foot(b(edit===3?'预览备案首页':'测试已保存配置',edit===3?'landing()':'testConfig()')+b('保存配置','saveConfig()','hot')),block('cfg','配置状态',servicesNames.map((x,i)=>kv(x,!weatherReady&&!i?tag('待初始化','bad'):fault==='密钥'&&!i?tag('凭据失效','bad'):tag('已配置','ok'))).join('')+small('输入内容仅在本页模拟使用。离开分组前请保存。')))
+}
+function testConfig(){if(!edit&&!weatherReady)return toast('请先保存高德凭据和首个城市');toast(fault==='密钥'&&!edit?'当前天气凭据无效':'模拟服务测试通过')}
+function saveConfig(){
+ if(!guard())return
+ if(edit===0&&(!val('city')||!/^\d{6}$/.test(val('adcode'))))return toast('请填写城市和六位行政区编码')
+ if(!edit&&(!weatherReady||fault==='密钥')&&!val('key高德 Web 服务 Key'))return toast(weatherReady?'请替换失效的高德凭据':'首次部署请填写高德 Key 或使用演示凭据')
+ if(!edit)weatherReady=true
+ if(!edit&&fault==='密钥')fault=''
+ for(const k of Object.keys(conf))if($(k))conf[k]=val(k)
+ log('已更新'+servicesNames[edit]+'配置');render();toast('模拟配置已保存')
+}
+
+function wecomDemo(){
+ pop('企业微信 · 消息预览',small('Z.T.L　·　仅预览，不实际推送')+box('<b>新邮件</b>陈老师　14:52<br>课程设计答辩安排与提交要求')+box('<b>区间即将开始</b>14:30　具身智能小组讨论')+box('<b>12月24日 15时10分 简报</b>北京海淀 · 晴　2°C<br>全天标签　平安夜<br>今日 3 项　逾期 2 项　未读 4 封')+hint('我　明天 17:00 交报告','accent')+box('<b>待确认 · 新增 DDL</b>12 月 25 日 17:00　交报告'+small('回复「确认」执行，回复「取消」放弃。')+row(b('回复确认','hide();toast("演示回复 · 已确认并执行")','hot')+b('回复取消','hide();toast("演示回复 · 已取消")'))))
+}
+function landing(){
+ pop('公开页面预览','<h1>'+esc(val('title'))+'</h1>'+small(esc(val('sub')))+['时间块与专注力','阅读与摘录','每周整理习惯'].map((s,i)=>box('<b>'+s+'</b>'+['把一段完整的时间留给一件事。','记录问题、出处与读后的想法。','在周末回顾这周完成的事。'][i])).join('')+small(['author','icp','police'].map(k=>esc(val(k))).join('　')),'wide')
+}
+function backupPage(){
+ let x=backups[backupIndex]
+ return split(block('backup','服务器快照',small('每日 03:23 自动备份')+(backups.map((y,i)=>b('<strong>'+y.name+'</strong>'+gap+small(y.date)+' '+tag(y.auto?'自动':'手动'),`backupIndex=${i};render()`,backupIndex===i?'sel':'flat')).join('')||empty('暂无备份'))+b('刷新备份列表','refreshStatus()')),x?block('file','所选备份',kv('名称',x.name)+kv('大小',x.size+' MB')+kv('时间',x.date)+hint('恢复将覆盖当前数据。请先暂停写入，核对数据库、密钥和程序版本。','flag')+b('恢复所选备份','restore()','bad')):'')
+}
+function backup(){if(!guard())return;backups.unshift({name:'ztl-snapshot-00'+backupNo++,date:'今天 '+now().slice(0,5),size:126});backupIndex=0;log('创建手动快照','任务');render();toast('演示快照已创建')}
+function restore(){
+ if(!guard())return
+ pop('确认恢复 '+backups[backupIndex].name,hint('恢复点之后的更改将被覆盖。目标为 '+esc(addr),'bad')+check('已暂停写入并核对备份和密钥','okRestore',false)+foot(cancel+b('模拟恢复','finishRestore()','danger')))
+}
+function finishRestore(){if(!checked('okRestore'))return toast('请核对备份及密钥');log('已模拟恢复 '+backups[backupIndex].name,'任务');fault='';ready=true;go(6);toast('恢复完成，请检查服务状态')}
+function restart(){if(guard())ask('重启服务？','服务会短暂不可用。本页只演示重启结果。',`log('服务已重启');if(fault==='异常')fault='';render();toast('重启演示完成')`)}
+const logView=a=>'<div class="term">'+a.map(([d,t,k])=>esc(d+'  ['+k+']  '+t)).join('\n')+'</div>'
+function logPage(){
+ let a=['全部','服务','部署','任务']
+ return box(bar(seg(a,logType,'logType=@;render()')+b(icon('copy',15)+'复制日志',`copy(veil.hidden?document.querySelector('.term').innerText:'')`))+logView(logs.filter(x=>!logType||x[2]===a[logType]))+small('最新记录在上方。操作与版本均为示例。'))
+}
+function scenario(k){
+ clearInterval(timer);running=false;trusted=scanned=ready=globalSet=weatherReady=true;fault=errors[k]?k:'';release=false;mode=0;step=-1;edit=0
+ if(k==='首次'){weatherReady=ready=globalSet=scanned=trusted=false;mode=1;go(1);return}
+ if(k==='构建'){release=true;go(2);startDeploy();return}
+ if(k==='重建'){release=true;mode=2;go(2);confirmDeploy();return}
+ if(k==='指纹')trusted=false
+ if(k==='回退'||k==='恢复检查')step=-2
+ log(errors[k]||'服务恢复正常','部署')
+ go(({指纹:1,证书:1,坏包:2,密钥:4,异常:0,回退:6,恢复检查:5})[k]||0)
+}
+function debug(){
+ const test=(t,k)=>[t,`scenario('${k}')`]
+ pop('调试面板',small('不连接远端。切换场景会停止当前的模拟部署。')+group('环境',[test('服务正常','正常'),test('空白服务器','首次'),test('SSH 指纹变化','指纹'),test('证书将到期','证书')])+group('更新与保护',[test('发布包损坏','坏包'),test('部署中','构建'),test('重建确认','重建'),test('健康检查失败 · 已回退','回退'),test('回退失败 · 需人工恢复','恢复检查')])+group('业务服务',[test('服务中断','异常'),test('天气密钥失效','密钥'),['无备份','backups.length=0;go(5)']])+foot(b('恢复全部示例','location.reload()','hot')),'drawer debugger')
+}
+render()
+
+
+</script></body></html>
